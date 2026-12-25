@@ -62,6 +62,7 @@ enum class DashboardWidgetType(val displayName: String, val defaultWeight: Float
     FORECAST("5-Day Forecast", 0.30f),
     CLOCK("Digital Clock", 0.25f),
     SYSTEM_INFO("System Info", 0.25f),
+    DEVICE_HEALTH("Device Health", 0.25f),
     NETWORK("Network Status", 0.25f),
     STORAGE("Storage Info", 0.25f),
 }
@@ -167,6 +168,8 @@ enum class ControlCenterTileType(val title: String, val isSystemShortcut: Boolea
     PERFORMANCE_MODE("Perf Mode", false),
     SLEEP_TIMER("Sleep Timer", false),
     SPEED_TEST("Speed Test", false),
+    AMBIENT_MODE("Ambient Mode", false),
+    DEVICE_HEALTH("Device Health", false),
     DISPLAY("Display", true),
     SOUND("Sound", true),
     SYSTEM_SETTINGS("All Settings", true),
@@ -180,6 +183,26 @@ data class ControlCenterTileConfig(
 
 fun defaultControlCenterTiles(): List<ControlCenterTileConfig> =
     ControlCenterTileType.entries.map { ControlCenterTileConfig(it, enabled = true) }
+
+enum class AmbientPreset(val label: String) {
+    MINIMAL_DIGITAL("Minimal Digital"),
+    ANALOG_CLOCK("Analog Clock"),
+    CLOCK_WEATHER("Clock & Weather"),
+    WALLPAPER_SLIDESHOW("Wallpaper Slideshow"),
+    OLED_BLACK("OLED Black Clock"),
+    PHOTO_SLIDESHOW("Photo Slideshow"),
+    FIREPLACE("Fireplace Scene"),
+    AQUARIUM("Aquarium Scene"),
+    NOW_PLAYING("Now Playing"),
+}
+
+enum class StartupAnimationPreset(val label: String, val durationMs: Int) {
+    CLASSIC_HALO("Classic Halo", 850),
+    LIQUID_REVEAL("Liquid Reveal", 900),
+    CRYSTAL_PULSE("Crystal Pulse", 850),
+    MINIMAL_FADE("Minimal Fade", 450),
+    DISABLED("Disabled", 0),
+}
 
 enum class DateFormatOption(val label: String, val pattern: String) {
     FULL_DAY_MONTH_YEAR("9 October 2026", "d MMMM yyyy"),
@@ -301,6 +324,13 @@ data class LauncherPreferences(
     val recentSearches: List<String> = emptyList(),
     val nightModeEnabled: Boolean = false,
     val controlCenterTiles: List<ControlCenterTileConfig> = defaultControlCenterTiles(),
+    val ambientPreset: AmbientPreset = AmbientPreset.CLOCK_WEATHER,
+    val ambientTimeoutMinutes: Int = 0, // 0 = Off, else 1,3,5,10,15,30
+    val ambientPixelShift: Boolean = true,
+    val ambientDimming: Float = 0.25f,
+    val ambientSlideshowSec: Int = 12,
+    val ambientClockScale: Float = 1.0f,
+    val startupAnimationPreset: StartupAnimationPreset = StartupAnimationPreset.CLASSIC_HALO,
     val showWidgets: Boolean = true,
     val hideSidebar: Boolean = false,
     val keepSidebarCollapsed: Boolean = false,

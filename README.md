@@ -39,6 +39,16 @@
 - Queries `time.google.com`, `time.cloudflare.com`, and `pool.ntp.org` over UDP port 123 to calculate and cache a network time offset when a TV/STB lacks a battery-backed RTC.
 - Supports automatic or manual IANA time zones (including `Asia/Kolkata`), 12h/24h formats, seconds display, and custom date formats without recomposing the app grid.
 
+### Halo Ambient Display Mode
+- Full-screen ambient mode with 9 presets: **Minimal Digital**, **Analog Clock**, **Clock & Weather**, **Wallpaper Slideshow**, **OLED Black Clock**, **Photo Slideshow**, **Fireplace Scene**, **Aquarium Scene**, and **Now Playing**.
+- Configurable inactivity auto-activation (`1`–`30` min, active only while HaloDeck is in foreground), OLED pixel shifting, and native Android `DreamService` registration.
+
+### Halo Device Health
+- Live system monitoring dashboard (and optional Home widget) showing Manufacturer/Model, Android version, processor cores, circular RAM & Storage gauges, live 3s RAM & Network traffic sparklines, uptime, thermal zone temperature (or `Not Available` when restricted), and latest Speed Test results.
+
+### Startup Animation
+- Cold-start-only cinematic **HaloDeck** logo reveal with **Classic Halo**, **Liquid Reveal**, **Crystal Pulse**, **Minimal Fade**, and **Disabled** presets (automatically skipped in Performance Mode or when system animator scale is `0`).
+
 ### Navigation & Performance
 - **Navigation Performance Modes**: `Instant` (`0ms`), `Smooth` (default, `110ms` / `1.025x` GPU scale), and `Cinematic`.
 - Floating overlay **Sidebar** (*Home*, *All Apps*, *Favorites*, *Widgets*, *Appearance*, *Settings*) that expands smoothly on focus without shifting the app grid.

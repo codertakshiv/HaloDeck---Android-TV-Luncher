@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -83,6 +85,8 @@ fun HaloControlCenterOverlay(
     onTogglePerformanceMode: () -> Unit,
     onCycleSleepTimer: () -> Unit,
     onOpenSpeedTest: () -> Unit,
+    onOpenAmbientMode: () -> Unit,
+    onOpenDeviceHealth: () -> Unit,
     onOpenWifiSettings: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onOpenDisplaySettings: () -> Unit,
@@ -307,6 +311,24 @@ fun HaloControlCenterOverlay(
                                 accent = theme.accentColor,
                                 active = false,
                                 onClick = onOpenSpeedTest,
+                            )
+
+                            ControlCenterTileType.AMBIENT_MODE -> ControlTileRow(
+                                icon = Icons.Rounded.Wallpaper,
+                                title = "Halo Ambient Mode",
+                                subtitle = "Direct Control • ${prefs.ambientPreset.label}",
+                                accent = theme.accentColor,
+                                active = false,
+                                onClick = onOpenAmbientMode,
+                            )
+
+                            ControlCenterTileType.DEVICE_HEALTH -> ControlTileRow(
+                                icon = Icons.Rounded.MonitorHeart,
+                                title = "Halo Device Health",
+                                subtitle = "RAM, storage, uptime & network stats",
+                                accent = theme.accentColor,
+                                active = false,
+                                onClick = onOpenDeviceHealth,
                             )
 
                             ControlCenterTileType.WIFI -> ControlTileRow(

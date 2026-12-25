@@ -56,12 +56,14 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import com.auratv.launcher.data.AmbientPreset
 import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AutoWallpaperMode
 import com.auratv.launcher.data.DateFormatOption
 import com.auratv.launcher.data.LiquidGlassQuality
 import com.auratv.launcher.data.NavigationPerformanceMode
 import com.auratv.launcher.data.PerformancePreset
+import com.auratv.launcher.data.StartupAnimationPreset
 import com.auratv.launcher.data.SupportedTimeZones
 import com.auratv.launcher.data.ThemePreset
 import com.auratv.launcher.data.ThemePresets
@@ -618,6 +620,88 @@ fun CustomizeScreen(
                             )
                         }
                     }
+                }
+            }
+        }
+
+        // Halo Ambient Display Mode
+        item {
+            SectionLabel("Halo Ambient Display Mode")
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(AmbientPreset.entries, key = { it.name }) { preset ->
+                        SimpleChip(
+                            label = preset.label,
+                            selected = prefs.ambientPreset == preset,
+                            themePreset = activeTheme,
+                            onClick = { viewModel.setAmbientPreset(preset) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 1, 3, 5, 10, 15, 30).forEach { mins ->
+                        SimpleChip(
+                            label = if (mins == 0) "Auto: Off" else "${mins}m",
+                            selected = prefs.ambientTimeoutMinutes == mins,
+                            themePreset = activeTheme,
+                            onClick = { viewModel.setAmbientTimeoutMinutes(mins) },
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToggleSettingCard(
+                        title = "OLED Pixel Shift",
+                        subtitle = if (prefs.ambientPixelShift) "Periodic subtle shift ON" else "Static position",
+                        checked = prefs.ambientPixelShift,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setAmbientPixelShift(!prefs.ambientPixelShift) },
+                    )
+                    StepperSettingCard(
+                        title = "Slideshow Interval",
+                        valueText = "${prefs.ambientSlideshowSec}s",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setAmbientSlideshowSec(prefs.ambientSlideshowSec - 3) },
+                        onIncrease = { viewModel.setAmbientSlideshowSec(prefs.ambientSlideshowSec + 3) },
+                    )
+                    ActionButtonCard(
+                        title = "Launch Ambient Now",
+                        subtitle = "Preview ${prefs.ambientPreset.label}",
+                        icon = Icons.Rounded.Image,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.openAmbientMode() },
+                    )
+                }
+            }
+        }
+
+        // Startup Animation & Device Health
+        item {
+            SectionLabel("Startup Animation & System Diagnostics")
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(StartupAnimationPreset.entries, key = { it.name }) { preset ->
+                        SimpleChip(
+                            label = preset.label,
+                            selected = prefs.startupAnimationPreset == preset,
+                            themePreset = activeTheme,
+                            onClick = { viewModel.setStartupAnimationPreset(preset) },
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ActionButtonCard(
+                        title = "Open Halo Device Health",
+                        subtitle = "Inspect RAM, storage, uptime & network stats",
+                        icon = Icons.Rounded.Schedule,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.openDeviceHealth() },
+                    )
                 }
             }
         }

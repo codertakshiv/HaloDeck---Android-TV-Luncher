@@ -74,6 +74,13 @@ class LauncherPreferencesRepository(private val context: Context) {
         val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
         val NIGHT_MODE_ENABLED = booleanPreferencesKey("night_mode_enabled")
         val CONTROL_CENTER_TILES = stringPreferencesKey("control_center_tiles")
+        val AMBIENT_PRESET = stringPreferencesKey("ambient_preset")
+        val AMBIENT_TIMEOUT_MINUTES = intPreferencesKey("ambient_timeout_minutes")
+        val AMBIENT_PIXEL_SHIFT = booleanPreferencesKey("ambient_pixel_shift")
+        val AMBIENT_DIMMING = floatPreferencesKey("ambient_dimming")
+        val AMBIENT_SLIDESHOW_SEC = intPreferencesKey("ambient_slideshow_sec")
+        val AMBIENT_CLOCK_SCALE = floatPreferencesKey("ambient_clock_scale")
+        val STARTUP_ANIMATION_PRESET = stringPreferencesKey("startup_animation_preset")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val HIDE_SIDEBAR = booleanPreferencesKey("hide_sidebar")
         val KEEP_SIDEBAR_COLLAPSED = booleanPreferencesKey("keep_sidebar_collapsed")
@@ -116,6 +123,14 @@ class LauncherPreferencesRepository(private val context: Context) {
         val dateFormatOption = runCatching {
             DateFormatOption.valueOf(prefs[Keys.DATE_FORMAT_OPTION] ?: DateFormatOption.FULL_DAY_MONTH_YEAR.name)
         }.getOrDefault(DateFormatOption.FULL_DAY_MONTH_YEAR)
+
+        val ambientPreset = runCatching {
+            AmbientPreset.valueOf(prefs[Keys.AMBIENT_PRESET] ?: AmbientPreset.CLOCK_WEATHER.name)
+        }.getOrDefault(AmbientPreset.CLOCK_WEATHER)
+
+        val startupPreset = runCatching {
+            StartupAnimationPreset.valueOf(prefs[Keys.STARTUP_ANIMATION_PRESET] ?: StartupAnimationPreset.CLASSIC_HALO.name)
+        }.getOrDefault(StartupAnimationPreset.CLASSIC_HALO)
 
         val appCardStyle = runCatching {
             AppCardStyle.valueOf(prefs[Keys.APP_CARD_STYLE] ?: AppCardStyle.ORIGINAL_BANNERS.name)
@@ -176,6 +191,13 @@ class LauncherPreferencesRepository(private val context: Context) {
             recentSearches = prefs[Keys.RECENT_SEARCHES]?.split("|")?.filter { it.isNotBlank() } ?: emptyList(),
             nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
             controlCenterTiles = parseControlCenterTiles(prefs[Keys.CONTROL_CENTER_TILES]),
+            ambientPreset = ambientPreset,
+            ambientTimeoutMinutes = prefs[Keys.AMBIENT_TIMEOUT_MINUTES] ?: 0,
+            ambientPixelShift = prefs[Keys.AMBIENT_PIXEL_SHIFT] ?: true,
+            ambientDimming = prefs[Keys.AMBIENT_DIMMING] ?: 0.25f,
+            ambientSlideshowSec = prefs[Keys.AMBIENT_SLIDESHOW_SEC] ?: 12,
+            ambientClockScale = prefs[Keys.AMBIENT_CLOCK_SCALE] ?: 1.0f,
+            startupAnimationPreset = startupPreset,
             showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true,
             hideSidebar = prefs[Keys.HIDE_SIDEBAR] ?: false,
             keepSidebarCollapsed = prefs[Keys.KEEP_SIDEBAR_COLLAPSED] ?: false,
@@ -413,6 +435,17 @@ class LauncherPreferencesRepository(private val context: Context) {
         context.launcherDataStore.edit {
             it[Keys.CONTROL_CENTER_TILES] = tiles.joinToString("|") { t -> "${t.type.name}:${t.enabled}" }
         }
+    }
+    suspend fun setAmbientPreset(preset: AmbientPreset) {
+        context.launcherDataStore.edit { it[Keys.AMBIENT_PRESET] = preset.name }
+    }
+    suspend fun setAmbientTimeoutMinutes(mins: Int) = editInt(Keys.AMBIENT_TIMEOUT_MINUTES, mins)
+    suspend fun setAmbientPixelShift(v: Boolean) = editBool(Keys.AMBIENT_PIXEL_SHIFT, v)
+    suspend fun setAmbientDimming(v: Float) = editFloat(Keys.AMBIENT_DIMMING, v.coerceIn(0f, 0.85f))
+    suspend fun setAmbientSlideshowSec(sec: Int) = editInt(Keys.AMBIENT_SLIDESHOW_SEC, sec.coerceIn(5, 60))
+    suspend fun setAmbientClockScale(v: Float) = editFloat(Keys.AMBIENT_CLOCK_SCALE, v.coerceIn(0.75f, 1.4f))
+    suspend fun setStartupAnimationPreset(preset: StartupAnimationPreset) {
+        context.launcherDataStore.edit { it[Keys.STARTUP_ANIMATION_PRESET] = preset.name }
     }
     suspend fun setShowWidgets(v: Boolean) = editBool(Keys.SHOW_WIDGETS, v)
     suspend fun setHideSidebar(v: Boolean) = editBool(Keys.HIDE_SIDEBAR, v)

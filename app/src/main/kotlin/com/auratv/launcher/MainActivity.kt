@@ -51,13 +51,17 @@ import com.auratv.launcher.data.PerformancePreset
 import com.auratv.launcher.data.WallpaperCatalog
 import com.auratv.launcher.ui.LauncherTab
 import com.auratv.launcher.ui.LauncherViewModel
+import com.auratv.launcher.ui.ambient.HaloAmbientOverlay
 import com.auratv.launcher.ui.apps.AppDrawerScreen
 import com.auratv.launcher.ui.components.AmbientWallpaper
 import com.auratv.launcher.ui.components.AppActionDialog
+import com.auratv.launcher.ui.components.ColdStartTracker
 import com.auratv.launcher.ui.components.DashboardHeader
 import com.auratv.launcher.ui.components.GlassBox
 import com.auratv.launcher.ui.components.SideNavRail
+import com.auratv.launcher.ui.components.StartupAnimationOverlay
 import com.auratv.launcher.ui.controlcenter.HaloControlCenterOverlay
+import com.auratv.launcher.ui.health.DeviceHealthOverlay
 import com.auratv.launcher.ui.home.HomeScreen
 import com.auratv.launcher.ui.settings.CustomizeScreen
 import com.auratv.launcher.ui.speedtest.SpeedTestOverlay
@@ -98,8 +102,21 @@ class MainActivity : ComponentActivity() {
             val speedHistory by viewModel.speedTestHistory.collectAsStateWithLifecycle()
             val speedLightweight by viewModel.lightweightSpeedTest.collectAsStateWithLifecycle()
 
+            val deviceHealthOpen by viewModel.isDeviceHealthOpen.collectAsStateWithLifecycle()
+            val deviceHealthSnapshot by viewModel.deviceHealthSnapshot.collectAsStateWithLifecycle()
+            val ambientModeOpen by viewModel.isAmbientModeOpen.collectAsStateWithLifecycle()
+            val clockStatus by viewModel.clockStatus.collectAsStateWithLifecycle()
+
+            var showStartup by remember {
+                val shouldPlay = savedInstanceState == null && !ColdStartTracker.hasPlayed
+                ColdStartTracker.hasPlayed = true
+                mutableStateOf(shouldPlay)
+            }
+
             BackHandler(
-                enabled = standbyActive ||
+                enabled = ambientModeOpen ||
+                    deviceHealthOpen ||
+                    standbyActive ||
                     speedTestOpen ||
                     controlCenterOpen ||
                     spotlightOpen ||
@@ -108,6 +125,8 @@ class MainActivity : ComponentActivity() {
                     uiState.activeTab != LauncherTab.HOME,
             ) {
                 when {
+                    ambientModeOpen -> viewModel.closeAmbientMode()
+                    deviceHealthOpen -> viewModel.closeDeviceHealth()
                     standbyActive -> viewModel.dismissStandby()
                     speedTestOpen -> viewModel.closeSpeedTest()
                     controlCenterOpen -> viewModel.closeControlCenter()
@@ -123,7 +142,9 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier
                         .fillMaxSize()
                         .onKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyUp &&
+                            viewModel.onUserInteraction()
+                            if (!ambientModeOpen &&
+                                event.type == KeyEventType.KeyUp &&
                                 (event.key == Key.Search || event.key == Key.F3)
                             ) {
                                 viewModel.openSpotlight()
@@ -204,7 +225,6 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .padding(start = startPadding, end = 20.dp, top = 16.dp, bottom = 16.dp),
                         ) {
-                            val clockStatus by viewModel.clockStatus.collectAsStateWithLifecycle()
                             DashboardHeader(
                                 showWidgets = prefs.showWidgets,
                                 showClock = prefs.showClock,
@@ -358,6 +378,8 @@ class MainActivity : ComponentActivity() {
                                     onTogglePerformanceMode = viewModel::togglePerformanceMode,
                                     onCycleSleepTimer = viewModel::cycleSleepTimer,
                                     onOpenSpeedTest = viewModel::openSpeedTest,
+                                    onOpenAmbientMode = viewModel::openAmbientMode,
+                                    onOpenDeviceHealth = viewModel::openDeviceHealth,
                                     onOpenWifiSettings = viewModel::openWifiSettings,
                                     onOpenBluetoothSettings = viewModel::openBluetoothSettings,
                                     onOpenDisplaySettings = viewModel::openDisplaySettings,
@@ -419,6 +441,46 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+
+                        if (deviceHealthOpen) {
+                            Box(modifier = Modifier.fillMaxSize().zIndex(45f)) {
+                                DeviceHealthOverlay(
+                                    health = deviceHealthSnapshot,
+                                    latestSpeedTest = speedHistory.firstOrNull(),
+                                    themePreset = theme,
+                                    onOpenSpeedTest = {
+                                        viewModel.closeDeviceHealth()
+                                        viewModel.openSpeedTest()
+                                    },
+                                    onOpenStorageSettings = viewModel::openStorageSettings,
+                                    onDismiss = viewModel::closeDeviceHealth,
+                                )
+                            }
+                        }
+
+                        if (ambientModeOpen) {
+                            Box(modifier = Modifier.fillMaxSize().zIndex(55f)) {
+                                HaloAmbientOverlay(
+                                    preferences = prefs,
+                                    themePreset = theme,
+                                    clockStatus = clockStatus,
+                                    weatherInfo = uiState.weatherInfo,
+                                    mediaPlayback = uiState.mediaPlayback,
+                                    onDismiss = viewModel::closeAmbientMode,
+                                )
+                            }
+                        }
+
+                        if (showStartup) {
+                            Box(modifier = Modifier.fillMaxSize().zIndex(60f)) {
+                                StartupAnimationOverlay(
+                                    preset = prefs.startupAnimationPreset,
+                                    performanceMode = prefs.performanceMode,
+                                    themePreset = theme,
+                                    onFinished = { showStartup = false },
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -427,8 +489,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        viewModel.setForegroundResumed(true)
         viewModel.refreshChannels()
         viewModel.syncTimeNow()
+    }
+
+    override fun onPause() {
+        super.onPause()
+        viewModel.setForegroundResumed(false)
     }
 }
 

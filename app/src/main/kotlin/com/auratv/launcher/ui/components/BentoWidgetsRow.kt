@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.Air
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -136,6 +137,15 @@ fun BentoWidgetsRow(
                         icon = Icons.Rounded.Memory,
                         title = "System Memory",
                         subtitle = systemStatus.ramSummary,
+                        accentColor = themePreset.accentColor,
+                        primaryText = primaryText,
+                        secondaryText = secondaryText,
+                    )
+
+                    DashboardWidgetType.DEVICE_HEALTH -> SimpleInfoWidget(
+                        icon = Icons.Rounded.MonitorHeart,
+                        title = "Device Health",
+                        subtitle = "${systemStatus.ramSummary} • ${systemStatus.freeStorageGb} free",
                         accentColor = themePreset.accentColor,
                         primaryText = primaryText,
                         secondaryText = secondaryText,

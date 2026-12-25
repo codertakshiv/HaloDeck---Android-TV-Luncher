@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.auratv.launcher.data.AmbientPreset
 import com.auratv.launcher.data.AppInfo
 import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppRepository
@@ -15,6 +16,8 @@ import com.auratv.launcher.data.AutoWallpaperMode
 import com.auratv.launcher.data.ControlCenterTileType
 import com.auratv.launcher.data.DashboardWidgetType
 import com.auratv.launcher.data.DateFormatOption
+import com.auratv.launcher.data.DeviceHealthRepository
+import com.auratv.launcher.data.DeviceHealthSnapshot
 import com.auratv.launcher.data.GeoLocationResult
 import com.auratv.launcher.data.LauncherPreferences
 import com.auratv.launcher.data.LauncherPreferencesRepository
@@ -31,6 +34,7 @@ import com.auratv.launcher.data.SpotlightAction
 import com.auratv.launcher.data.SpotlightCategory
 import com.auratv.launcher.data.SpotlightItem
 import com.auratv.launcher.data.SpotlightSearchEngine
+import com.auratv.launcher.data.StartupAnimationPreset
 import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.SystemStatusRepository
 import com.auratv.launcher.data.ThemePreset
@@ -121,6 +125,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val lightweightSpeedTest = MutableStateFlow(true)
     private var speedTestJob: Job? = null
 
+    private val deviceHealthRepo = DeviceHealthRepository(application)
+    val isDeviceHealthOpen = MutableStateFlow(false)
+    val deviceHealthSnapshot = MutableStateFlow(deviceHealthRepo.readSnapshot())
+    private var healthMonitorJob: Job? = null
+
+    val isAmbientModeOpen = MutableStateFlow(false)
+    private val lastInteractionMs = MutableStateFlow(System.currentTimeMillis())
+    private var isForegroundResumed = false
+
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val lastFocusedPackage = MutableStateFlow<String?>(null)
@@ -152,6 +165,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         timeSyncRepo.registerListeners { syncTimeNow() }
         viewModelScope.launch {
             prefsRepo.preferences.collect { latestPrefs.value = it }
+        }
+        // Inactivity monitor for Halo Ambient Mode (only active while HaloDeck is foregrounded)
+        viewModelScope.launch {
+            while (true) {
+                delay(15_000L)
+                val timeoutMin = latestPrefs.value.ambientTimeoutMinutes
+                if (isForegroundResumed && timeoutMin > 0 && !isAmbientModeOpen.value) {
+                    val idleMs = System.currentTimeMillis() - lastInteractionMs.value
+                    if (idleMs >= timeoutMin * 60_000L) {
+                        openAmbientMode()
+                    }
+                }
+            }
         }
         // Periodic 6-hour SNTP sync (runs immediately on start too)
         viewModelScope.launch {
@@ -655,6 +681,59 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         speedTestRepo.clearHistory()
         speedTestHistory.value = emptyList()
     }
+
+    // Halo Ambient Mode
+    fun onUserInteraction() {
+        lastInteractionMs.value = System.currentTimeMillis()
+    }
+
+    fun setForegroundResumed(resumed: Boolean) {
+        isForegroundResumed = resumed
+        if (resumed) {
+            onUserInteraction()
+        }
+    }
+
+    fun openAmbientMode() {
+        isControlCenterOpen.value = false
+        isSpotlightOpen.value = false
+        isAmbientModeOpen.value = true
+    }
+
+    fun closeAmbientMode() {
+        isAmbientModeOpen.value = false
+        onUserInteraction()
+    }
+
+    fun setAmbientPreset(preset: AmbientPreset) = viewModelScope.launch { prefsRepo.setAmbientPreset(preset) }
+    fun setAmbientTimeoutMinutes(mins: Int) = viewModelScope.launch { prefsRepo.setAmbientTimeoutMinutes(mins) }
+    fun setAmbientPixelShift(v: Boolean) = viewModelScope.launch { prefsRepo.setAmbientPixelShift(v) }
+    fun setAmbientDimming(v: Float) = viewModelScope.launch { prefsRepo.setAmbientDimming(v) }
+    fun setAmbientSlideshowSec(sec: Int) = viewModelScope.launch { prefsRepo.setAmbientSlideshowSec(sec) }
+    fun setAmbientClockScale(v: Float) = viewModelScope.launch { prefsRepo.setAmbientClockScale(v) }
+    fun setStartupAnimationPreset(preset: StartupAnimationPreset) =
+        viewModelScope.launch { prefsRepo.setStartupAnimationPreset(preset) }
+
+    // Halo Device Health (only monitors while dashboard is open)
+    fun openDeviceHealth() {
+        isControlCenterOpen.value = false
+        isSpotlightOpen.value = false
+        isDeviceHealthOpen.value = true
+        healthMonitorJob?.cancel()
+        healthMonitorJob = viewModelScope.launch {
+            deviceHealthRepo.observeHealth().collect { snap ->
+                deviceHealthSnapshot.value = snap
+            }
+        }
+    }
+
+    fun closeDeviceHealth() {
+        isDeviceHealthOpen.value = false
+        healthMonitorJob?.cancel()
+        healthMonitorJob = null
+    }
+
+    fun openStorageSettings() = deviceHealthRepo.openStorageSettings()
 
     fun openSystemSettings() {
         runCatching {
