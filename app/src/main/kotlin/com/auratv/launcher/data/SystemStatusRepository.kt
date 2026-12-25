@@ -19,6 +19,13 @@ import java.util.Locale
 
 class SystemStatusRepository(private val context: Context) {
 
+    @Volatile
+    private var cachedHwStatsAtMs: Long = 0L
+    @Volatile
+    private var cachedStorage: Pair<String, String> = "—" to "—"
+    @Volatile
+    private var cachedRam: String = "—"
+
     fun observeStatus(
         prefsProvider: () -> LauncherPreferences,
         timeSyncRepo: TimeSyncRepository,
@@ -53,8 +60,14 @@ class SystemStatusRepository(private val context: Context) {
 
         val (netType, netLabel) = readNetworkStatus()
         val btEnabled = readBluetoothEnabled()
-        val (freeGb, totalGb) = readStorageInfo()
-        val ramSummary = readRamSummary()
+        val nowMs = System.currentTimeMillis()
+        if (nowMs - cachedHwStatsAtMs >= 30_000L) {
+            cachedStorage = readStorageInfo()
+            cachedRam = readRamSummary()
+            cachedHwStatsAtMs = nowMs
+        }
+        val (freeGb, totalGb) = cachedStorage
+        val ramSummary = cachedRam
 
         return SystemStatus(
             networkType = netType,

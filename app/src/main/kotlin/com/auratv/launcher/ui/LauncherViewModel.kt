@@ -72,6 +72,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -252,10 +253,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 delay(6 * 3_600_000L)
             }
         }
+        // Reuse observeInstalledApps() instead of scanning PackageManager twice at cold start
         viewModelScope.launch {
-            val apps = appRepo.loadInstalledApps()
-            val defaults = apps.filter { it.isTvApp }.take(10).ifEmpty { apps.take(10) }.map { it.packageName }
-            prefsRepo.setInitialPinnedIfEmpty(defaults)
+            if (prefsRepo.preferences.first().pinnedPackages.isEmpty()) {
+                val apps = appRepo.observeInstalledApps().filter { it.isNotEmpty() }.first()
+                val defaults = apps.filter { it.isTvApp }.take(10).ifEmpty { apps.take(10) }.map { it.packageName }
+                prefsRepo.setInitialPinnedIfEmpty(defaults)
+            }
         }
         // Mark Spotlight index dirty when apps/widgets change; rebuild lazily on openSpotlight()
         viewModelScope.launch {

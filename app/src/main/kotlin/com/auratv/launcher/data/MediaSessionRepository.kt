@@ -8,16 +8,20 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 
 class HaloMediaListenerService : NotificationListenerService()
 
@@ -27,10 +31,67 @@ class MediaSessionRepository(private val context: Context) {
     private val sessionManager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
-    fun observePlayback(): Flow<MediaPlaybackState> = flow {
-        while (true) {
-            emit(readCurrentPlayback())
-            delay(2_500L)
+    fun observePlayback(): Flow<MediaPlaybackState> = callbackFlow {
+        val mainHandler = Handler(Looper.getMainLooper())
+        var registeredController: MediaController? = null
+        val controllerCallback = object : MediaController.Callback() {
+            override fun onPlaybackStateChanged(state: PlaybackState?) {
+                trySend(readCurrentPlayback())
+            }
+            override fun onMetadataChanged(metadata: MediaMetadata?) {
+                trySend(readCurrentPlayback())
+            }
+        }
+
+        fun attachToPrimaryController() {
+            runCatching { registeredController?.unregisterCallback(controllerCallback) }
+            registeredController = null
+            if (!hasNotificationAccess() || sessionManager == null) return
+            runCatching {
+                val controllers = sessionManager.getActiveSessions(componentName)
+                val active = controllers.firstOrNull {
+                    it.playbackState?.state == PlaybackState.STATE_PLAYING
+                } ?: controllers.firstOrNull()
+                active?.let {
+                    it.registerCallback(controllerCallback, mainHandler)
+                    registeredController = it
+                }
+            }
+        }
+
+        val sessionListener = MediaSessionManager.OnActiveSessionsChangedListener {
+            attachToPrimaryController()
+            trySend(readCurrentPlayback())
+        }
+
+        var listenerRegistered = false
+        if (hasNotificationAccess() && sessionManager != null) {
+            listenerRegistered = runCatching {
+                sessionManager.addOnActiveSessionsChangedListener(sessionListener, componentName, mainHandler)
+                attachToPrimaryController()
+                true
+            }.getOrDefault(false)
+        }
+
+        trySend(readCurrentPlayback())
+
+        val fallbackJob = if (!listenerRegistered) {
+            launch(Dispatchers.IO) {
+                while (true) {
+                    delay(10_000L)
+                    trySend(readCurrentPlayback())
+                }
+            }
+        } else {
+            null
+        }
+
+        awaitClose {
+            fallbackJob?.cancel()
+            runCatching { registeredController?.unregisterCallback(controllerCallback) }
+            if (listenerRegistered && sessionManager != null) {
+                runCatching { sessionManager.removeOnActiveSessionsChangedListener(sessionListener) }
+            }
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 

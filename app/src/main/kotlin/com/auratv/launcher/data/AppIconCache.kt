@@ -14,6 +14,11 @@ object AppIconCache {
 
     fun getCached(key: String): ImageBitmap? = cache.get(key)
 
+    fun invalidatePackage(packageName: String) {
+        cache.remove("b_$packageName")
+        cache.remove("i_$packageName")
+    }
+
     fun onTrimMemory(level: Int) {
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE -> cache.evictAll()

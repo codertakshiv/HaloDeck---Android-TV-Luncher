@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.auratv.launcher.data.LauncherPreferences
@@ -71,7 +73,11 @@ fun LiquidGlassBox(
     shape: Shape = RoundedCornerShape(cornerRadius),
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isPerf = preferences.performancePreset == PerformancePreset.LITE || preferences.performanceMode
+    val context = LocalContext.current
+    val effectivePreset = remember(preferences.performancePreset) {
+        PerformancePreset.resolveEffective(preferences.performancePreset, context)
+    }
+    val isPerf = effectivePreset == PerformancePreset.LITE || preferences.performanceMode
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         preferences.liquidGlassQuality.useShader &&
         !isPerf
@@ -108,15 +114,17 @@ fun LiquidGlassBox(
     }
 
     val borderAlpha = (preferences.borderOpacity + 0.12f * preferences.liquidSpecular).coerceIn(0.10f, 0.55f)
-    val rimBrush = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = (borderAlpha + 0.16f).coerceAtMost(0.75f)),
-            Color.White.copy(alpha = borderAlpha * 0.45f),
-            Color.White.copy(alpha = (borderAlpha + 0.08f).coerceAtMost(0.65f)),
-        ),
-        start = Offset(0f, 0f),
-        end = Offset(800f, 800f),
-    )
+    val rimBrush = remember(borderAlpha) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = (borderAlpha + 0.16f).coerceAtMost(0.75f)),
+                Color.White.copy(alpha = borderAlpha * 0.45f),
+                Color.White.copy(alpha = (borderAlpha + 0.08f).coerceAtMost(0.65f)),
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(800f, 800f),
+        )
+    }
 
     Box(
         modifier = modifier

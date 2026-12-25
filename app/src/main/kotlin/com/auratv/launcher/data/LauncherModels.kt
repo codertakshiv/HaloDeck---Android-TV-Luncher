@@ -1,6 +1,9 @@
 package com.auratv.launcher.data
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.drawable.Drawable
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -247,7 +250,31 @@ enum class PerformancePreset(
     AUTO("Auto", "Adapts to device RAM & API level", 140, 1.03f, 0.25f, true),
     LITE("Lite", "Low-end TVs: no blur, fast static glass", 80, 1.02f, 0.0f, false),
     BALANCED("Balanced", "Recommended everyday smoothness", 140, 1.03f, 0.25f, true),
-    ULTRA("Ultra", "Full effects & AGSL shaders on API 33+", 190, 1.04f, 0.65f, true),
+    ULTRA("Ultra", "Full effects & AGSL shaders on API 33+", 190, 1.04f, 0.65f, true);
+
+    companion object {
+        fun resolveEffective(preset: PerformancePreset, context: Context): PerformancePreset {
+            if (preset != AUTO) return preset
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            val isLowRam = am?.isLowRamDevice == true
+            val totalMb = if (am != null) {
+                am.getMemoryInfo(memInfo)
+                memInfo.totalMem / (1024L * 1024L)
+            } else {
+                2048L
+            }
+            return resolveEffective(isLowRam, totalMb, Build.VERSION.SDK_INT)
+        }
+
+        fun resolveEffective(isLowRam: Boolean, totalMemMb: Long, sdkInt: Int): PerformancePreset {
+            return when {
+                isLowRam || totalMemMb <= 2048L || sdkInt < Build.VERSION_CODES.O -> LITE
+                totalMemMb >= 4096L && sdkInt >= Build.VERSION_CODES.TIRAMISU -> ULTRA
+                else -> BALANCED
+            }
+        }
+    }
 }
 
 enum class AppCardStyle(val label: String) {

@@ -14,6 +14,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class AppRepository(private val context: Context) {
@@ -27,7 +28,10 @@ class AppRepository(private val context: Context) {
 
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
-                trySend(loadInstalledAppsSync())
+                intent?.data?.schemeSpecificPart?.let { AppIconCache.invalidatePackage(it) }
+                launch(Dispatchers.IO) {
+                    trySend(loadInstalledAppsSync())
+                }
             }
         }
 

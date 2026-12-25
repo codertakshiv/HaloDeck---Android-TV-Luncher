@@ -37,10 +37,15 @@ fun AmbientWallpaper(
     applyGlassBlur: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val isPerf = preferences.performancePreset == PerformancePreset.LITE || preferences.performanceMode
+    val context = LocalContext.current
+    val effectivePreset = remember(preferences.performancePreset) {
+        PerformancePreset.resolveEffective(preferences.performancePreset, context)
+    }
+    val isPerf = effectivePreset == PerformancePreset.LITE || preferences.performanceMode
     val blurModifier = if (
         applyGlassBlur &&
         !isPerf &&
+        effectivePreset.blurEnabled &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         preferences.blurAmount > 0.05f
     ) {
@@ -50,18 +55,22 @@ fun AmbientWallpaper(
     }
 
     val colorFilter = remember(preferences.wallpaperSaturation, preferences.wallpaperBrightness) {
-        val sat = ColorMatrix().apply { setToSaturation(preferences.wallpaperSaturation) }
-        val b = preferences.wallpaperBrightness
-        val bright = ColorMatrix(
-            floatArrayOf(
-                b, 0f, 0f, 0f, 0f,
-                0f, b, 0f, 0f, 0f,
-                0f, 0f, b, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f,
+        if (preferences.wallpaperSaturation == 1.0f && preferences.wallpaperBrightness == 1.0f) {
+            null
+        } else {
+            val sat = ColorMatrix().apply { setToSaturation(preferences.wallpaperSaturation) }
+            val b = preferences.wallpaperBrightness
+            val bright = ColorMatrix(
+                floatArrayOf(
+                    b, 0f, 0f, 0f, 0f,
+                    0f, b, 0f, 0f, 0f,
+                    0f, 0f, b, 0f, 0f,
+                    0f, 0f, 0f, 1f, 0f,
+                )
             )
-        )
-        sat.timesAssign(bright)
-        ColorFilter.colorMatrix(sat)
+            sat.timesAssign(bright)
+            ColorFilter.colorMatrix(sat)
+        }
     }
 
     val activeAsset = remember(
@@ -98,12 +107,23 @@ fun AmbientWallpaper(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(blurModifier),
+                    onRelease = { it.stopPlayback() },
                 )
             }
 
             previewWallpaperId == null && preferences.wallpaperMode == WallpaperMode.IMAGE && !preferences.customWallpaperUri.isNullOrBlank() -> {
+                val targetW = if (effectivePreset == PerformancePreset.ULTRA) 1920 else 1280
+                val targetH = if (effectivePreset == PerformancePreset.ULTRA) 1080 else 720
+                val request = remember(preferences.customWallpaperUri, targetW, transitionMs) {
+                    ImageRequest.Builder(context)
+                        .data(preferences.customWallpaperUri)
+                        .size(targetW, targetH)
+                        .allowRgb565(true)
+                        .crossfade(transitionMs)
+                        .build()
+                }
                 AsyncImage(
-                    model = preferences.customWallpaperUri,
+                    model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     colorFilter = colorFilter,
@@ -114,9 +134,8 @@ fun AmbientWallpaper(
             }
 
             previewWallpaperId != null || preferences.wallpaperMode == WallpaperMode.BUILT_IN -> {
-                val context = LocalContext.current
-                val targetW = if (preferences.performancePreset == PerformancePreset.ULTRA) 1920 else 1280
-                val targetH = if (preferences.performancePreset == PerformancePreset.ULTRA) 1080 else 720
+                val targetW = if (effectivePreset == PerformancePreset.ULTRA) 1920 else 1280
+                val targetH = if (effectivePreset == PerformancePreset.ULTRA) 1080 else 720
                 val request = remember(activeAsset.fullResId, targetW, transitionMs) {
                     ImageRequest.Builder(context)
                         .data(activeAsset.fullResId)
@@ -171,19 +190,20 @@ fun AmbientWallpaper(
         } else {
             preferences.dimAmount
         }
-        if (adaptiveDim > 0.02f) {
+        val hasDim = adaptiveDim > 0.02f
+        val hasNight = preferences.nightModeEnabled
+        if (hasDim || hasNight) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = adaptiveDim.coerceIn(0f, 0.85f)))
-            )
-        }
-
-        if (preferences.nightModeEnabled) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color(0x552B1404))
+                    .drawWithCache {
+                        val dimColor = if (hasDim) Color.Black.copy(alpha = adaptiveDim.coerceIn(0f, 0.85f)) else null
+                        val nightColor = if (hasNight) Color(0x552B1404) else null
+                        onDrawBehind {
+                            if (dimColor != null) drawRect(dimColor)
+                            if (nightColor != null) drawRect(nightColor)
+                        }
+                    }
             )
         }
     }
