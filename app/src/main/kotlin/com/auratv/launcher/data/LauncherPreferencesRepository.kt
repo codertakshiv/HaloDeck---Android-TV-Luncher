@@ -24,6 +24,11 @@ class LauncherPreferencesRepository(private val context: Context) {
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
         val THEME_PRESET_ID = stringPreferencesKey("theme_preset_id")
         val WALLPAPER_MODE = stringPreferencesKey("wallpaper_mode")
+        val BUILT_IN_WALLPAPER_ID = stringPreferencesKey("built_in_wallpaper_id")
+        val DARK_THEME_WALLPAPER_ID = stringPreferencesKey("dark_theme_wallpaper_id")
+        val BRIGHT_THEME_WALLPAPER_ID = stringPreferencesKey("bright_theme_wallpaper_id")
+        val AUTO_WALLPAPER_MODE = stringPreferencesKey("auto_wallpaper_mode")
+        val PERFORMANCE_PRESET = stringPreferencesKey("performance_preset")
         val APP_CARD_STYLE = stringPreferencesKey("app_card_style")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
         val CUSTOM_VIDEO_URI = stringPreferencesKey("custom_video_uri")
@@ -40,6 +45,9 @@ class LauncherPreferencesRepository(private val context: Context) {
         val INNER_HIGHLIGHT_INTENSITY = floatPreferencesKey("inner_highlight_intensity")
         val SHADOW_INTENSITY = floatPreferencesKey("shadow_intensity")
         val FOCUS_GLOW_INTENSITY = floatPreferencesKey("focus_glow_intensity")
+        val FOCUS_SCALE = floatPreferencesKey("focus_scale")
+        val ANIMATION_DURATION_MS = intPreferencesKey("animation_duration_ms")
+        val WALLPAPER_TRANSITION_MS = intPreferencesKey("wallpaper_transition_ms")
         val CORNER_RADIUS_DP = intPreferencesKey("corner_radius_dp")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val GRID_SPACING_DP = intPreferencesKey("grid_spacing_dp")
@@ -52,6 +60,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val USE_24H_CLOCK = booleanPreferencesKey("use_24h_clock")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val HIDE_SIDEBAR = booleanPreferencesKey("hide_sidebar")
+        val KEEP_SIDEBAR_COLLAPSED = booleanPreferencesKey("keep_sidebar_collapsed")
         val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
         val SHOW_WATCH_NEXT = booleanPreferencesKey("show_watch_next")
         val SHOW_DEMO_CHANNELS = booleanPreferencesKey("show_demo_channels")
@@ -68,8 +77,17 @@ class LauncherPreferencesRepository(private val context: Context) {
             ?: emptyList()
 
         val wallpaperMode = runCatching {
-            WallpaperMode.valueOf(prefs[Keys.WALLPAPER_MODE] ?: WallpaperMode.OCEAN_REEF.name)
-        }.getOrDefault(WallpaperMode.OCEAN_REEF)
+            val raw = prefs[Keys.WALLPAPER_MODE] ?: WallpaperMode.BUILT_IN.name
+            if (raw == "OCEAN_REEF") WallpaperMode.BUILT_IN else WallpaperMode.valueOf(raw)
+        }.getOrDefault(WallpaperMode.BUILT_IN)
+
+        val autoWallpaperMode = runCatching {
+            AutoWallpaperMode.valueOf(prefs[Keys.AUTO_WALLPAPER_MODE] ?: AutoWallpaperMode.OFF.name)
+        }.getOrDefault(AutoWallpaperMode.OFF)
+
+        val perfPreset = runCatching {
+            PerformancePreset.valueOf(prefs[Keys.PERFORMANCE_PRESET] ?: PerformancePreset.BALANCED.name)
+        }.getOrDefault(PerformancePreset.BALANCED)
 
         val appCardStyle = runCatching {
             AppCardStyle.valueOf(prefs[Keys.APP_CARD_STYLE] ?: AppCardStyle.ORIGINAL_BANNERS.name)
@@ -80,6 +98,11 @@ class LauncherPreferencesRepository(private val context: Context) {
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
             themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "crystal_glass",
             wallpaperMode = wallpaperMode,
+            selectedBuiltInWallpaperId = prefs[Keys.BUILT_IN_WALLPAPER_ID] ?: "ocean_reef",
+            darkThemeWallpaperId = prefs[Keys.DARK_THEME_WALLPAPER_ID] ?: "midnight_lake",
+            brightThemeWallpaperId = prefs[Keys.BRIGHT_THEME_WALLPAPER_ID] ?: "ocean_reef",
+            autoWallpaperMode = autoWallpaperMode,
+            performancePreset = perfPreset,
             appCardStyle = appCardStyle,
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI]?.takeIf { it.isNotBlank() },
             customVideoUri = prefs[Keys.CUSTOM_VIDEO_URI]?.takeIf { it.isNotBlank() },
@@ -96,6 +119,9 @@ class LauncherPreferencesRepository(private val context: Context) {
             innerHighlightIntensity = prefs[Keys.INNER_HIGHLIGHT_INTENSITY] ?: 0.0f,
             shadowIntensity = prefs[Keys.SHADOW_INTENSITY] ?: 0.0f,
             focusGlowIntensity = prefs[Keys.FOCUS_GLOW_INTENSITY] ?: 0.45f,
+            focusScale = prefs[Keys.FOCUS_SCALE] ?: 1.04f,
+            animationDurationMs = prefs[Keys.ANIMATION_DURATION_MS] ?: 175,
+            wallpaperTransitionMs = prefs[Keys.WALLPAPER_TRANSITION_MS] ?: 400,
             cornerRadiusDp = prefs[Keys.CORNER_RADIUS_DP] ?: 20,
             gridColumns = prefs[Keys.GRID_COLUMNS] ?: 5,
             gridSpacingDp = prefs[Keys.GRID_SPACING_DP] ?: 16,
@@ -108,6 +134,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             use24HourClock = prefs[Keys.USE_24H_CLOCK] ?: false,
             showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true,
             hideSidebar = prefs[Keys.HIDE_SIDEBAR] ?: false,
+            keepSidebarCollapsed = prefs[Keys.KEEP_SIDEBAR_COLLAPSED] ?: false,
             performanceMode = prefs[Keys.PERFORMANCE_MODE] ?: false,
             showWatchNext = prefs[Keys.SHOW_WATCH_NEXT] ?: true,
             showDemoChannels = prefs[Keys.SHOW_DEMO_CHANNELS] ?: false,
@@ -183,14 +210,45 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setWallpaperMode(mode: WallpaperMode) {
         context.launcherDataStore.edit {
             it[Keys.WALLPAPER_MODE] = mode.name
-            if (mode == WallpaperMode.PRESET || mode == WallpaperMode.OCEAN_REEF) {
+            if (mode == WallpaperMode.PRESET || mode == WallpaperMode.BUILT_IN) {
                 it.remove(Keys.CUSTOM_WALLPAPER_URI)
                 it.remove(Keys.CUSTOM_VIDEO_URI)
             }
         }
     }
 
-    suspend fun setWallpaperPresetMode() = setWallpaperMode(WallpaperMode.OCEAN_REEF)
+    suspend fun setBuiltInWallpaper(id: String) {
+        context.launcherDataStore.edit {
+            it[Keys.BUILT_IN_WALLPAPER_ID] = id
+            it[Keys.WALLPAPER_MODE] = WallpaperMode.BUILT_IN.name
+            it.remove(Keys.CUSTOM_WALLPAPER_URI)
+            it.remove(Keys.CUSTOM_VIDEO_URI)
+        }
+    }
+
+    suspend fun setDarkThemeWallpaper(id: String) {
+        context.launcherDataStore.edit { it[Keys.DARK_THEME_WALLPAPER_ID] = id }
+    }
+
+    suspend fun setBrightThemeWallpaper(id: String) {
+        context.launcherDataStore.edit { it[Keys.BRIGHT_THEME_WALLPAPER_ID] = id }
+    }
+
+    suspend fun setAutoWallpaperMode(mode: AutoWallpaperMode) {
+        context.launcherDataStore.edit { it[Keys.AUTO_WALLPAPER_MODE] = mode.name }
+    }
+
+    suspend fun setPerformancePreset(preset: PerformancePreset) {
+        context.launcherDataStore.edit {
+            it[Keys.PERFORMANCE_PRESET] = preset.name
+            it[Keys.ANIMATION_DURATION_MS] = preset.animDurationMs
+            it[Keys.FOCUS_SCALE] = preset.focusScale
+            it[Keys.FOCUS_GLOW_INTENSITY] = preset.focusGlow
+            it[Keys.PERFORMANCE_MODE] = (preset == PerformancePreset.PERFORMANCE)
+        }
+    }
+
+    suspend fun setWallpaperPresetMode() = setBuiltInWallpaper("ocean_reef")
 
     suspend fun setAppCardStyle(style: AppCardStyle) {
         context.launcherDataStore.edit { it[Keys.APP_CARD_STYLE] = style.name }
@@ -235,6 +293,9 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setInnerHighlightIntensity(v: Float) = editFloat(Keys.INNER_HIGHLIGHT_INTENSITY, v.coerceIn(0f, 0.6f))
     suspend fun setShadowIntensity(v: Float) = editFloat(Keys.SHADOW_INTENSITY, v.coerceIn(0f, 0.8f))
     suspend fun setFocusGlowIntensity(v: Float) = editFloat(Keys.FOCUS_GLOW_INTENSITY, v.coerceIn(0f, 1.0f))
+    suspend fun setFocusScale(v: Float) = editFloat(Keys.FOCUS_SCALE, v.coerceIn(1.01f, 1.08f))
+    suspend fun setAnimationDurationMs(v: Int) = editInt(Keys.ANIMATION_DURATION_MS, v.coerceIn(50, 350))
+    suspend fun setWallpaperTransitionMs(v: Int) = editInt(Keys.WALLPAPER_TRANSITION_MS, v.coerceIn(100, 800))
     suspend fun setCornerRadiusDp(v: Int) = editInt(Keys.CORNER_RADIUS_DP, v.coerceIn(6, 28))
     suspend fun setGridColumns(v: Int) = editInt(Keys.GRID_COLUMNS, v.coerceIn(3, 6))
     suspend fun setGridSpacingDp(v: Int) = editInt(Keys.GRID_SPACING_DP, v.coerceIn(8, 24))
@@ -245,6 +306,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setUse24HourClock(v: Boolean) = editBool(Keys.USE_24H_CLOCK, v)
     suspend fun setShowWidgets(v: Boolean) = editBool(Keys.SHOW_WIDGETS, v)
     suspend fun setHideSidebar(v: Boolean) = editBool(Keys.HIDE_SIDEBAR, v)
+    suspend fun setKeepSidebarCollapsed(v: Boolean) = editBool(Keys.KEEP_SIDEBAR_COLLAPSED, v)
     suspend fun setPerformanceMode(v: Boolean) = editBool(Keys.PERFORMANCE_MODE, v)
     suspend fun setShowWatchNext(v: Boolean) = editBool(Keys.SHOW_WATCH_NEXT, v)
     suspend fun setShowDemoChannels(v: Boolean) = editBool(Keys.SHOW_DEMO_CHANNELS, v)

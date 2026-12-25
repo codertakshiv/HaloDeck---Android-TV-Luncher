@@ -12,9 +12,12 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 
 class HaloMediaListenerService : NotificationListenerService()
 
@@ -27,9 +30,9 @@ class MediaSessionRepository(private val context: Context) {
     fun observePlayback(): Flow<MediaPlaybackState> = flow {
         while (true) {
             emit(readCurrentPlayback())
-            delay(2_000L)
+            delay(2_500L)
         }
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     fun hasNotificationAccess(): Boolean {
         val enabled = Settings.Secure.getString(

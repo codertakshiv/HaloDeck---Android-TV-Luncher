@@ -70,6 +70,7 @@ fun BentoWidgetsRow(
     systemStatus: SystemStatus,
     preferences: LauncherPreferences,
     themePreset: ThemePreset,
+    isBrightWallpaper: Boolean,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrevious: () -> Unit,
@@ -79,8 +80,8 @@ fun BentoWidgetsRow(
     val enabledWidgets = preferences.widgetConfigs.filter { it.enabled }
     if (enabledWidgets.isEmpty()) return
 
-    val primaryText = if (themePreset.isLight) Color(0xFF0F172A) else Color.White
-    val secondaryText = if (themePreset.isLight) Color(0xFF334155) else Color.White.copy(alpha = 0.78f)
+    val primaryText = Color.White
+    val secondaryText = Color.White.copy(alpha = 0.80f)
 
     Row(
         modifier = modifier
@@ -93,6 +94,7 @@ fun BentoWidgetsRow(
             GlassBox(
                 preferences = preferences,
                 opacity = preferences.widgetTransparency,
+                isBrightWallpaper = isBrightWallpaper,
                 modifier = Modifier
                     .weight(weight)
                     .fillMaxHeight(),

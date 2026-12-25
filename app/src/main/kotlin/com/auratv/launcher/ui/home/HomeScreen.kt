@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -23,6 +25,7 @@ import com.auratv.launcher.ui.components.BentoWidgetsRow
 @Composable
 fun HomeScreen(
     uiState: LauncherUiState,
+    gridState: LazyGridState = rememberLazyGridState(),
     onLaunchApp: (AppInfo) -> Unit,
     onOpenAppMenu: (AppInfo) -> Unit,
     onAppFocused: (String) -> Unit,
@@ -34,24 +37,20 @@ fun HomeScreen(
 ) {
     val theme = uiState.activeTheme
     val prefs = uiState.preferences
-    val pinnedSet = prefs.pinnedPackages.toSet()
+    val pinnedSet = remember(prefs.pinnedPackages) { prefs.pinnedPackages.toSet() }
     val cols = prefs.gridColumns.coerceIn(3, 6)
 
-    // Home shows Favorites first (or all visible apps if no favorites pinned)
     val homeApps = remember(uiState.pinnedApps, uiState.visibleApps) {
-        if (uiState.pinnedApps.isNotEmpty()) {
-            uiState.pinnedApps
-        } else {
-            uiState.visibleApps
-        }
+        if (uiState.pinnedApps.isNotEmpty()) uiState.pinnedApps else uiState.visibleApps
     }
 
     val focusRequesters = remember(homeApps) {
         homeApps.associate { it.packageName to FocusRequester() }
     }
 
-    LaunchedEffect(uiState.lastFocusedPackage) {
-        val pkg = uiState.lastFocusedPackage ?: return@LaunchedEffect
+    // Restore focus only once when HomeScreen enters composition
+    LaunchedEffect(Unit) {
+        val pkg = uiState.lastFocusedPackage ?: homeApps.firstOrNull()?.packageName ?: return@LaunchedEffect
         focusRequesters[pkg]?.let { req ->
             runCatching { req.requestFocus() }
         }
@@ -61,8 +60,9 @@ fun HomeScreen(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(cols),
+        state = gridState,
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
         horizontalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
         verticalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
     ) {
@@ -77,6 +77,7 @@ fun HomeScreen(
                     systemStatus = uiState.systemStatus,
                     preferences = prefs,
                     themePreset = theme,
+                    isBrightWallpaper = uiState.isBrightWallpaper,
                     onMediaPlayPause = onMediaPlayPause,
                     onMediaNext = onMediaNext,
                     onMediaPrevious = onMediaPrevious,
@@ -95,6 +96,7 @@ fun HomeScreen(
                 isPinned = pinnedSet.contains(app.packageName),
                 themePreset = theme,
                 preferences = prefs,
+                isBrightWallpaper = uiState.isBrightWallpaper,
                 onFocused = { onAppFocused(app.packageName) },
                 onClick = { onLaunchApp(app) },
                 onLongClick = { onOpenAppMenu(app) },

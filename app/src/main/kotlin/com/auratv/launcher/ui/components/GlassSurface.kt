@@ -20,18 +20,28 @@ fun GlassBox(
     preferences: LauncherPreferences,
     modifier: Modifier = Modifier,
     opacity: Float = preferences.widgetTransparency,
+    isBrightWallpaper: Boolean = true,
     cornerRadius: Dp = preferences.cornerRadiusDp.dp,
     shape: Shape = RoundedCornerShape(cornerRadius),
-    tintColor: Color = Color(preferences.glassTintHex),
+    tintColor: Color? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val safeOpacity = opacity.coerceIn(0.06f, 0.85f)
-    val borderAlpha = preferences.borderOpacity.coerceIn(0.05f, 0.45f)
+    val adaptiveTint = tintColor ?: if (isBrightWallpaper) {
+        Color(0xFF0A1420)
+    } else {
+        Color(preferences.glassTintHex)
+    }
+    val safeOpacity = if (isBrightWallpaper) {
+        (opacity + 0.14f).coerceIn(0.18f, 0.72f)
+    } else {
+        opacity.coerceIn(0.08f, 0.75f)
+    }
+    val borderAlpha = preferences.borderOpacity.coerceIn(0.06f, 0.40f)
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(tintColor.copy(alpha = safeOpacity))
+            .background(adaptiveTint.copy(alpha = safeOpacity))
             .border(
                 border = BorderStroke(preferences.borderThicknessDp.dp, Color.White.copy(alpha = borderAlpha)),
                 shape = shape,

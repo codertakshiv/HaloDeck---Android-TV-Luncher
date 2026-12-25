@@ -4,7 +4,6 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.widget.VideoView
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,30 +18,33 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
-import com.auratv.launcher.R
+import coil.request.ImageRequest
 import com.auratv.launcher.data.LauncherPreferences
+import com.auratv.launcher.data.PerformancePreset
 import com.auratv.launcher.data.ThemePreset
+import com.auratv.launcher.data.WallpaperCatalog
 import com.auratv.launcher.data.WallpaperMode
 
 @Composable
 fun AmbientWallpaper(
     themePreset: ThemePreset,
     preferences: LauncherPreferences,
+    previewWallpaperId: String? = null,
     applyGlassBlur: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val perfMode = preferences.performanceMode
+    val isPerf = preferences.performancePreset == PerformancePreset.PERFORMANCE || preferences.performanceMode
     val blurModifier = if (
         applyGlassBlur &&
-        !perfMode &&
+        !isPerf &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         preferences.blurAmount > 0.05f
     ) {
-        Modifier.blur((preferences.blurAmount * 30f).dp)
+        Modifier.blur((preferences.blurAmount * 14f).dp)
     } else {
         Modifier
     }
@@ -62,9 +64,26 @@ fun AmbientWallpaper(
         ColorFilter.colorMatrix(sat)
     }
 
+    val activeAsset = remember(
+        previewWallpaperId,
+        preferences.selectedBuiltInWallpaperId,
+        preferences.darkThemeWallpaperId,
+        preferences.brightThemeWallpaperId,
+        preferences.autoWallpaperMode,
+        themePreset.isLight,
+    ) {
+        if (previewWallpaperId != null) {
+            WallpaperCatalog.findById(previewWallpaperId)
+        } else {
+            WallpaperCatalog.resolveActiveWallpaper(preferences, themePreset.isLight)
+        }
+    }
+
+    val transitionMs = if (isPerf) 80 else preferences.wallpaperTransitionMs.coerceIn(100, 800)
+
     Box(modifier = modifier.fillMaxSize()) {
         when {
-            !perfMode && preferences.wallpaperMode == WallpaperMode.VIDEO && !preferences.customVideoUri.isNullOrBlank() -> {
+            previewWallpaperId == null && !isPerf && preferences.wallpaperMode == WallpaperMode.VIDEO && !preferences.customVideoUri.isNullOrBlank() -> {
                 AndroidView(
                     factory = { ctx ->
                         VideoView(ctx).apply {
@@ -82,7 +101,7 @@ fun AmbientWallpaper(
                 )
             }
 
-            preferences.wallpaperMode == WallpaperMode.IMAGE && !preferences.customWallpaperUri.isNullOrBlank() -> {
+            previewWallpaperId == null && preferences.wallpaperMode == WallpaperMode.IMAGE && !preferences.customWallpaperUri.isNullOrBlank() -> {
                 AsyncImage(
                     model = preferences.customWallpaperUri,
                     contentDescription = null,
@@ -94,9 +113,20 @@ fun AmbientWallpaper(
                 )
             }
 
-            preferences.wallpaperMode == WallpaperMode.OCEAN_REEF || preferences.themePresetId == "crystal_glass" -> {
-                Image(
-                    painter = painterResource(id = R.drawable.ocean_reef_wallpaper),
+            previewWallpaperId != null || preferences.wallpaperMode == WallpaperMode.BUILT_IN -> {
+                val context = LocalContext.current
+                val targetW = if (preferences.performancePreset == PerformancePreset.FLUID) 1920 else 1280
+                val targetH = if (preferences.performancePreset == PerformancePreset.FLUID) 1080 else 720
+                val request = remember(activeAsset.fullResId, targetW, transitionMs) {
+                    ImageRequest.Builder(context)
+                        .data(activeAsset.fullResId)
+                        .size(targetW, targetH)
+                        .allowRgb565(true)
+                        .crossfade(transitionMs)
+                        .build()
+                }
+                AsyncImage(
+                    model = request,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     colorFilter = colorFilter,
@@ -136,80 +166,17 @@ fun AmbientWallpaper(
             }
         }
 
-        if (preferences.dimAmount > 0.02f) {
+        val adaptiveDim = if (activeAsset.info.isBright && previewWallpaperId == null) {
+            preferences.dimAmount.coerceAtLeast(0.15f)
+        } else {
+            preferences.dimAmount
+        }
+        if (adaptiveDim > 0.02f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = preferences.dimAmount.coerceIn(0f, 0.85f)))
+                    .background(Color.Black.copy(alpha = adaptiveDim.coerceIn(0f, 0.85f)))
             )
         }
     }
-}
-
-@Composable
-private fun OceanReefBackdrop(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.drawWithCache {
-            val w = size.width
-            val h = size.height
-
-            val oceanBase = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFF0A6FA8),
-                    Color(0xFF0E4D7B),
-                    Color(0xFF15385A),
-                    Color(0xFF0B2239),
-                ),
-                start = Offset(w * 0.2f, 0f),
-                end = Offset(w * 0.8f, h),
-            )
-
-            val sunSurface = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF7DD3FC).copy(alpha = 0.72f),
-                    Color(0xFF38BDF8).copy(alpha = 0.35f),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.55f, h * 0.04f),
-                radius = w * 0.55f,
-            )
-
-            val coralWarmGlow = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFF97316).copy(alpha = 0.45f),
-                    Color(0xFFFB7185).copy(alpha = 0.24f),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.78f, h * 0.74f),
-                radius = w * 0.42f,
-            )
-
-            val sandReefGlow = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFBBF24).copy(alpha = 0.34f),
-                    Color(0xFF34D399).copy(alpha = 0.18f),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.28f, h * 0.82f),
-                radius = w * 0.45f,
-            )
-
-            val cyanCaustic = Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFF22D3EE).copy(alpha = 0.30f),
-                    Color.Transparent,
-                ),
-                center = Offset(w * 0.18f, h * 0.24f),
-                radius = w * 0.35f,
-            )
-
-            onDrawBehind {
-                drawRect(brush = oceanBase)
-                drawCircle(brush = sunSurface, center = Offset(w * 0.55f, h * 0.04f), radius = w * 0.55f)
-                drawCircle(brush = cyanCaustic, center = Offset(w * 0.18f, h * 0.24f), radius = w * 0.35f)
-                drawCircle(brush = coralWarmGlow, center = Offset(w * 0.78f, h * 0.74f), radius = w * 0.42f)
-                drawCircle(brush = sandReefGlow, center = Offset(w * 0.28f, h * 0.82f), radius = w * 0.45f)
-            }
-        }
-    )
 }

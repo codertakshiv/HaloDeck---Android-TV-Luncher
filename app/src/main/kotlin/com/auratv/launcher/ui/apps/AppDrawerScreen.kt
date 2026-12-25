@@ -45,21 +45,26 @@ private enum class AppFilter(val label: String) {
 @Composable
 fun AppDrawerScreen(
     uiState: LauncherUiState,
+    favoritesOnly: Boolean = false,
     onLaunchApp: (AppInfo) -> Unit,
     onOpenAppMenu: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by remember { mutableStateOf(AppFilter.ALL) }
     val prefs = uiState.preferences
-    val pinnedSet = prefs.pinnedPackages.toSet()
+    val pinnedSet = remember(prefs.pinnedPackages) { prefs.pinnedPackages.toSet() }
     val cols = prefs.gridColumns.coerceIn(3, 6)
 
-    val filteredApps = remember(uiState.visibleApps, uiState.hiddenApps, selectedFilter) {
-        when (selectedFilter) {
-            AppFilter.ALL -> uiState.visibleApps
-            AppFilter.TV_ONLY -> uiState.visibleApps.filter { it.isTvApp }
-            AppFilter.OTHER -> uiState.visibleApps.filter { !it.isTvApp }
-            AppFilter.HIDDEN -> uiState.hiddenApps
+    val filteredApps = remember(uiState.visibleApps, uiState.pinnedApps, uiState.hiddenApps, selectedFilter, favoritesOnly) {
+        if (favoritesOnly) {
+            uiState.pinnedApps
+        } else {
+            when (selectedFilter) {
+                AppFilter.ALL -> uiState.visibleApps
+                AppFilter.TV_ONLY -> uiState.visibleApps.filter { it.isTvApp }
+                AppFilter.OTHER -> uiState.visibleApps.filter { !it.isTvApp }
+                AppFilter.HIDDEN -> uiState.hiddenApps
+            }
         }
     }
 
@@ -74,13 +79,14 @@ fun AppDrawerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "${selectedFilter.label} (${filteredApps.size})",
+                text = if (favoritesOnly) "Favorites (${filteredApps.size})" else "${selectedFilter.label} (${filteredApps.size})",
                 color = Color.White,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Medium,
             )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!favoritesOnly) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AppFilter.entries.forEach { filter ->
                     val isSelected = selectedFilter == filter
                     Surface(
@@ -116,6 +122,7 @@ fun AppDrawerScreen(
                     }
                 }
             }
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -144,6 +151,7 @@ fun AppDrawerScreen(
                         isPinned = pinnedSet.contains(app.packageName),
                         themePreset = uiState.activeTheme,
                         preferences = prefs,
+                        isBrightWallpaper = uiState.isBrightWallpaper,
                         onClick = { onLaunchApp(app) },
                         onLongClick = { onOpenAppMenu(app) },
                     )

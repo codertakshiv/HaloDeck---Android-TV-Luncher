@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,18 +26,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,16 +52,29 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.auratv.launcher.data.AppCardStyle
+import com.auratv.launcher.data.AutoWallpaperMode
+import com.auratv.launcher.data.PerformancePreset
 import com.auratv.launcher.data.ThemePreset
 import com.auratv.launcher.data.ThemePresets
+import com.auratv.launcher.data.WallpaperAsset
+import com.auratv.launcher.data.WallpaperCatalog
+import com.auratv.launcher.data.WallpaperCategory
 import com.auratv.launcher.data.WallpaperMode
 import com.auratv.launcher.ui.LauncherUiState
 import com.auratv.launcher.ui.LauncherViewModel
 import kotlin.math.roundToInt
 
+private enum class GalleryTab(val label: String) {
+    DARK("Dark"),
+    BRIGHT("Bright"),
+    CUSTOM("Custom"),
+}
+
 private val colorSwatches = listOf(
-    0xFF38BDF8L to "Cyan",
+    0xFF22D3EEL to "Cyan",
     0xFFFACC15L to "Gold",
     0xFF818CF8L to "Indigo",
     0xFF34D399L to "Emerald",
@@ -74,6 +92,7 @@ fun CustomizeScreen(
     val context = LocalContext.current
     val prefs = uiState.preferences
     val activeTheme = uiState.activeTheme
+    var galleryTab by remember { mutableStateOf(GalleryTab.DARK) }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -104,11 +123,99 @@ fun CustomizeScreen(
     ) {
         item {
             Text(
-                text = "Appearance & System Customization",
+                text = "Appearance & Performance",
                 color = Color.White,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
             )
+        }
+
+        // Wallpaper Gallery
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SectionLabel("Wallpaper Gallery (Click to Preview)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    GalleryTab.entries.forEach { tab ->
+                        SimpleChip(
+                            label = tab.label,
+                            selected = galleryTab == tab,
+                            themePreset = activeTheme,
+                            onClick = { galleryTab = tab },
+                        )
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+
+            when (galleryTab) {
+                GalleryTab.DARK, GalleryTab.BRIGHT -> {
+                    val cat = if (galleryTab == GalleryTab.DARK) WallpaperCategory.DARK else WallpaperCategory.BRIGHT
+                    val wallpapers = remember(cat) { WallpaperCatalog.all.filter { it.info.category == cat } }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(wallpapers, key = { it.info.id }) { asset ->
+                            WallpaperThumbnailCard(
+                                asset = asset,
+                                selected = prefs.wallpaperMode == WallpaperMode.BUILT_IN &&
+                                    prefs.selectedBuiltInWallpaperId == asset.info.id,
+                                themePreset = activeTheme,
+                                onClick = { viewModel.previewWallpaper(asset.info.id) },
+                            )
+                        }
+                    }
+                }
+
+                GalleryTab.CUSTOM -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        ActionButtonCard(
+                            title = "Static Image",
+                            subtitle = if (prefs.wallpaperMode == WallpaperMode.IMAGE) "Custom image active" else "Choose local image",
+                            icon = Icons.Rounded.Image,
+                            themePreset = activeTheme,
+                            modifier = Modifier.weight(1f),
+                            onClick = { imagePicker.launch(arrayOf("image/*")) },
+                        )
+                        ActionButtonCard(
+                            title = "Video Wallpaper",
+                            subtitle = if (prefs.wallpaperMode == WallpaperMode.VIDEO) "Video active" else "Choose MP4/video",
+                            icon = Icons.Rounded.Movie,
+                            themePreset = activeTheme,
+                            modifier = Modifier.weight(1f),
+                            onClick = { videoPicker.launch(arrayOf("video/*")) },
+                        )
+                        ActionButtonCard(
+                            title = "Reset to Ocean Reef",
+                            subtitle = "Restore default wallpaper",
+                            icon = Icons.Rounded.Home,
+                            themePreset = activeTheme,
+                            modifier = Modifier.weight(1f),
+                            onClick = { viewModel.setWallpaperPresetMode() },
+                        )
+                    }
+                }
+            }
+        }
+
+        // Auto Wallpaper Switching
+        item {
+            SectionLabel("Automatic Wallpaper Switching")
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AutoWallpaperMode.entries.forEach { mode ->
+                    SimpleChip(
+                        label = mode.label,
+                        selected = prefs.autoWallpaperMode == mode,
+                        themePreset = activeTheme,
+                        onClick = { viewModel.setAutoWallpaperMode(mode) },
+                    )
+                }
+            }
         }
 
         // Theme Presets
@@ -126,7 +233,111 @@ fun CustomizeScreen(
             }
         }
 
-        // Accent & Focus Colors
+        // Performance Presets
+        item {
+            SectionLabel("Performance & Animation Quality")
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                PerformancePreset.entries.forEach { preset ->
+                    ToggleSettingCard(
+                        title = preset.label,
+                        subtitle = "${preset.animDurationMs}ms • ${preset.focusScale}x scale" + if (!preset.blurEnabled) " • No blur" else "",
+                        checked = prefs.performancePreset == preset,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setPerformancePreset(preset) },
+                    )
+                }
+            }
+        }
+
+        // Fine-Grained Animation & Glass Controls
+        item {
+            SectionLabel("Fine-Grained Glass & Focus Tuning")
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StepperSettingCard(
+                        title = "Glass Opacity",
+                        valueText = "${(prefs.cardTransparency * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = {
+                            viewModel.setCardTransparency(prefs.cardTransparency - 0.03f)
+                            viewModel.setWidgetTransparency(prefs.widgetTransparency - 0.03f)
+                        },
+                        onIncrease = {
+                            viewModel.setCardTransparency(prefs.cardTransparency + 0.03f)
+                            viewModel.setWidgetTransparency(prefs.widgetTransparency + 0.03f)
+                        },
+                    )
+                    StepperSettingCard(
+                        title = "Wallpaper Dim",
+                        valueText = "${(prefs.dimAmount * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setDimAmount(prefs.dimAmount - 0.05f) },
+                        onIncrease = { viewModel.setDimAmount(prefs.dimAmount + 0.05f) },
+                    )
+                    StepperSettingCard(
+                        title = "Glass Blur",
+                        valueText = "${(prefs.blurAmount * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setBlurAmount(prefs.blurAmount - 0.1f) },
+                        onIncrease = { viewModel.setBlurAmount(prefs.blurAmount + 0.1f) },
+                    )
+                    StepperSettingCard(
+                        title = "Border Opacity",
+                        valueText = "${(prefs.borderOpacity * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setBorderOpacity(prefs.borderOpacity - 0.04f) },
+                        onIncrease = { viewModel.setBorderOpacity(prefs.borderOpacity + 0.04f) },
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StepperSettingCard(
+                        title = "Focus Scale",
+                        valueText = "${String.format("%.2f", prefs.focusScale)}x",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setFocusScale(prefs.focusScale - 0.01f) },
+                        onIncrease = { viewModel.setFocusScale(prefs.focusScale + 0.01f) },
+                    )
+                    StepperSettingCard(
+                        title = "Anim Duration",
+                        valueText = "${prefs.animationDurationMs} ms",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setAnimationDurationMs(prefs.animationDurationMs - 20) },
+                        onIncrease = { viewModel.setAnimationDurationMs(prefs.animationDurationMs + 20) },
+                    )
+                    StepperSettingCard(
+                        title = "Focus Glow",
+                        valueText = "${(prefs.focusGlowIntensity * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setFocusGlowIntensity(prefs.focusGlowIntensity - 0.1f) },
+                        onIncrease = { viewModel.setFocusGlowIntensity(prefs.focusGlowIntensity + 0.1f) },
+                    )
+                    StepperSettingCard(
+                        title = "Wallpaper Fade",
+                        valueText = "${prefs.wallpaperTransitionMs} ms",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setWallpaperTransitionMs(prefs.wallpaperTransitionMs - 50) },
+                        onIncrease = { viewModel.setWallpaperTransitionMs(prefs.wallpaperTransitionMs + 50) },
+                    )
+                }
+            }
+        }
+
+        // Focus Color Swatches
         item {
             SectionLabel("Focus Border Color")
             Spacer(modifier = Modifier.height(10.dp))
@@ -152,216 +363,53 @@ fun CustomizeScreen(
             }
         }
 
-        // Wallpapers & Home Launcher
+        // Layout & System Toggles
         item {
-            SectionLabel("Wallpaper & System")
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                ActionButtonCard(
-                    title = "Static Wallpaper",
-                    subtitle = if (prefs.wallpaperMode == WallpaperMode.IMAGE) "Image active" else "Choose image",
-                    icon = Icons.Rounded.Image,
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onClick = { imagePicker.launch(arrayOf("image/*")) },
-                )
-                ActionButtonCard(
-                    title = "Video Wallpaper",
-                    subtitle = if (prefs.wallpaperMode == WallpaperMode.VIDEO) "Video active" else "Choose MP4/video",
-                    icon = Icons.Rounded.Movie,
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onClick = { videoPicker.launch(arrayOf("video/*")) },
-                )
-                if (prefs.wallpaperMode != WallpaperMode.PRESET) {
-                    ActionButtonCard(
-                        title = "Reset Wallpaper",
-                        subtitle = "Use built-in theme",
-                        icon = Icons.Rounded.Close,
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setWallpaperPresetMode() },
-                    )
-                }
-                ActionButtonCard(
-                    title = "Set HaloDeck as Default Home",
-                    subtitle = "Open Home App settings",
-                    icon = Icons.Rounded.Home,
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onClick = { viewModel.openHomeLauncherSettings() },
-                )
-            }
-        }
-
-        // Wallpaper Tuning
-        item {
-            SectionLabel("Wallpaper & Glass Tuning")
+            SectionLabel("Grid, Sidebar & System")
             Spacer(modifier = Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StepperSettingCard(
-                        title = "Background Blur",
-                        valueText = "${(prefs.blurAmount * 100).roundToInt()}%",
+                        title = "Grid Columns",
+                        valueText = "${prefs.gridColumns} cols",
                         themePreset = activeTheme,
                         modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setBlurAmount(prefs.blurAmount - 0.1f) },
-                        onIncrease = { viewModel.setBlurAmount(prefs.blurAmount + 0.1f) },
+                        onDecrease = { viewModel.setGridColumns(prefs.gridColumns - 1) },
+                        onIncrease = { viewModel.setGridColumns(prefs.gridColumns + 1) },
                     )
                     StepperSettingCard(
-                        title = "Wallpaper Dimming",
-                        valueText = "${(prefs.dimAmount * 100).roundToInt()}%",
+                        title = "Corner Radius",
+                        valueText = "${prefs.cornerRadiusDp} dp",
                         themePreset = activeTheme,
                         modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setDimAmount(prefs.dimAmount - 0.05f) },
-                        onIncrease = { viewModel.setDimAmount(prefs.dimAmount + 0.05f) },
-                    )
-                    StepperSettingCard(
-                        title = "Brightness",
-                        valueText = "${(prefs.wallpaperBrightness * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setWallpaperBrightness(prefs.wallpaperBrightness - 0.1f) },
-                        onIncrease = { viewModel.setWallpaperBrightness(prefs.wallpaperBrightness + 0.1f) },
-                    )
-                    StepperSettingCard(
-                        title = "Saturation",
-                        valueText = "${(prefs.wallpaperSaturation * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setWallpaperSaturation(prefs.wallpaperSaturation - 0.1f) },
-                        onIncrease = { viewModel.setWallpaperSaturation(prefs.wallpaperSaturation + 0.1f) },
-                    )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StepperSettingCard(
-                        title = "Panel Opacity",
-                        valueText = "${(prefs.panelTransparency * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setPanelTransparency(prefs.panelTransparency - 0.04f) },
-                        onIncrease = { viewModel.setPanelTransparency(prefs.panelTransparency + 0.04f) },
-                    )
-                    StepperSettingCard(
-                        title = "Card Opacity",
-                        valueText = "${(prefs.cardTransparency * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setCardTransparency(prefs.cardTransparency - 0.04f) },
-                        onIncrease = { viewModel.setCardTransparency(prefs.cardTransparency + 0.04f) },
-                    )
-                    StepperSettingCard(
-                        title = "Widget Opacity",
-                        valueText = "${(prefs.widgetTransparency * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setWidgetTransparency(prefs.widgetTransparency - 0.04f) },
-                        onIncrease = { viewModel.setWidgetTransparency(prefs.widgetTransparency + 0.04f) },
-                    )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StepperSettingCard(
-                        title = "Border Opacity",
-                        valueText = "${(prefs.borderOpacity * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setBorderOpacity(prefs.borderOpacity - 0.05f) },
-                        onIncrease = { viewModel.setBorderOpacity(prefs.borderOpacity + 0.05f) },
-                    )
-                    StepperSettingCard(
-                        title = "Border Thickness",
-                        valueText = "${prefs.borderThicknessDp} dp",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setBorderThicknessDp(prefs.borderThicknessDp - 0.25f) },
-                        onIncrease = { viewModel.setBorderThicknessDp(prefs.borderThicknessDp + 0.25f) },
-                    )
-                    StepperSettingCard(
-                        title = "Inner Highlights",
-                        valueText = "${(prefs.innerHighlightIntensity * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setInnerHighlightIntensity(prefs.innerHighlightIntensity - 0.05f) },
-                        onIncrease = { viewModel.setInnerHighlightIntensity(prefs.innerHighlightIntensity + 0.05f) },
-                    )
-                    StepperSettingCard(
-                        title = "Focus Glow",
-                        valueText = "${(prefs.focusGlowIntensity * 100).roundToInt()}%",
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onDecrease = { viewModel.setFocusGlowIntensity(prefs.focusGlowIntensity - 0.1f) },
-                        onIncrease = { viewModel.setFocusGlowIntensity(prefs.focusGlowIntensity + 0.1f) },
-                    )
-                }
-            }
-        }
-
-        // Grid & Typography
-        item {
-            SectionLabel("Grid & Typography")
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StepperSettingCard(
-                    title = "Grid Columns",
-                    valueText = "${prefs.gridColumns} cols",
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onDecrease = { viewModel.setGridColumns(prefs.gridColumns - 1) },
-                    onIncrease = { viewModel.setGridColumns(prefs.gridColumns + 1) },
-                )
-                StepperSettingCard(
-                    title = "Grid Spacing",
-                    valueText = "${prefs.gridSpacingDp} dp",
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onDecrease = { viewModel.setGridSpacingDp(prefs.gridSpacingDp - 2) },
-                    onIncrease = { viewModel.setGridSpacingDp(prefs.gridSpacingDp + 2) },
-                )
-                StepperSettingCard(
-                    title = "Corner Radius",
-                    valueText = "${prefs.cornerRadiusDp} dp",
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onDecrease = { viewModel.setCornerRadiusDp(prefs.cornerRadiusDp - 2) },
-                    onIncrease = { viewModel.setCornerRadiusDp(prefs.cornerRadiusDp + 2) },
-                )
-                StepperSettingCard(
-                    title = "Font Size",
-                    valueText = "${(prefs.fontScale * 100).roundToInt()}%",
-                    themePreset = activeTheme,
-                    modifier = Modifier.weight(1f),
-                    onDecrease = { viewModel.setFontScale(prefs.fontScale - 0.05f) },
-                    onIncrease = { viewModel.setFontScale(prefs.fontScale + 0.05f) },
-                )
-            }
-        }
-
-        // Toggles & Performance Mode
-        item {
-            SectionLabel("Behavior & Performance")
-            Spacer(modifier = Modifier.height(10.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ToggleSettingCard(
-                        title = "Performance Mode",
-                        subtitle = if (prefs.performanceMode) "ON — Blur & video disabled" else "OFF — Full glass effects",
-                        checked = prefs.performanceMode,
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setPerformanceMode(!prefs.performanceMode) },
+                        onDecrease = { viewModel.setCornerRadiusDp(prefs.cornerRadiusDp - 2) },
+                        onIncrease = { viewModel.setCornerRadiusDp(prefs.cornerRadiusDp + 2) },
                     )
                     ToggleSettingCard(
-                        title = "Hide Sidebar",
-                        subtitle = if (prefs.hideSidebar) "Collapsed for minimal UI" else "Floating sidebar visible",
-                        checked = prefs.hideSidebar,
+                        title = "App Card Style: ${prefs.appCardStyle.label}",
+                        subtitle = if (prefs.appCardStyle == AppCardStyle.ORIGINAL_BANNERS) "Native wide TV banners" else "Frosted glass logos",
+                        checked = prefs.appCardStyle == AppCardStyle.ORIGINAL_BANNERS,
                         themePreset = activeTheme,
                         modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setHideSidebar(!prefs.hideSidebar) },
+                        onClick = {
+                            val next = if (prefs.appCardStyle == AppCardStyle.ORIGINAL_BANNERS) {
+                                AppCardStyle.GLASS_CARDS
+                            } else {
+                                AppCardStyle.ORIGINAL_BANNERS
+                            }
+                            viewModel.setAppCardStyle(next)
+                        },
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToggleSettingCard(
+                        title = "Keep Sidebar Collapsed",
+                        subtitle = if (prefs.keepSidebarCollapsed) "Icons only (no auto-expand)" else "Expands on focus",
+                        checked = prefs.keepSidebarCollapsed,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setKeepSidebarCollapsed(!prefs.keepSidebarCollapsed) },
                     )
                     ToggleSettingCard(
                         title = "24-Hour Clock",
@@ -371,39 +419,13 @@ fun CustomizeScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { viewModel.setUse24HourClock(!prefs.use24HourClock) },
                     )
-                }
-
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    ToggleSettingCard(
-                        title = "App Card Style: ${prefs.appCardStyle.label}",
-                        subtitle = if (prefs.appCardStyle == AppCardStyle.GLASS_CARDS) "Frosted glass behind logos" else "Native wide TV banners",
-                        checked = prefs.appCardStyle == AppCardStyle.GLASS_CARDS,
+                    ActionButtonCard(
+                        title = "Set HaloDeck as Default Home",
+                        subtitle = "Open Android Home settings",
+                        icon = Icons.Rounded.Home,
                         themePreset = activeTheme,
                         modifier = Modifier.weight(1f),
-                        onClick = {
-                            val next = if (prefs.appCardStyle == AppCardStyle.GLASS_CARDS) {
-                                AppCardStyle.ORIGINAL_BANNERS
-                            } else {
-                                AppCardStyle.GLASS_CARDS
-                            }
-                            viewModel.setAppCardStyle(next)
-                        },
-                    )
-                    ToggleSettingCard(
-                        title = "Show App Labels",
-                        subtitle = if (prefs.showAppLabels) "Names shown below cards" else "Icons/banners only",
-                        checked = prefs.showAppLabels,
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setShowAppLabels(!prefs.showAppLabels) },
-                    )
-                    ToggleSettingCard(
-                        title = "Ocean Reef Wallpaper",
-                        subtitle = if (prefs.wallpaperMode == WallpaperMode.OCEAN_REEF) "Scenic Ocean Reef active" else "Tap to use Ocean Reef",
-                        checked = prefs.wallpaperMode == WallpaperMode.OCEAN_REEF,
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setWallpaperMode(WallpaperMode.OCEAN_REEF) },
+                        onClick = { viewModel.openHomeLauncherSettings() },
                     )
                 }
             }
@@ -413,11 +435,101 @@ fun CustomizeScreen(
     }
 }
 
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun WallpaperThumbnailCard(
+    asset: WallpaperAsset,
+    selected: Boolean,
+    themePreset: ThemePreset,
+    onClick: () -> Unit,
+) {
+    val context = LocalContext.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Surface(
+            onClick = onClick,
+            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+            colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
+            border = ClickableSurfaceDefaults.border(
+                border = Border(
+                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) themePreset.accentColor else Color.White.copy(alpha = 0.22f)),
+                    shape = RoundedCornerShape(14.dp),
+                ),
+                focusedBorder = Border(BorderStroke(2.5.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(14.dp)),
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(196.dp)
+                    .aspectRatio(16f / 9f),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(context)
+                        .data(asset.fullResId)
+                        .size(320, 180)
+                        .crossfade(true)
+                        .build(),
+                    contentDescription = asset.info.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (selected) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(themePreset.accentColor),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Check, "Selected", tint = Color(0xFF06101A), modifier = Modifier.size(13.dp))
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(text = asset.info.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun SimpleChip(
+    label: String,
+    selected: Boolean,
+    themePreset: ThemePreset,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) themePreset.accentColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.10f),
+            focusedContainerColor = themePreset.accentColor,
+            contentColor = Color.White,
+            focusedContentColor = Color(0xFF06101A),
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, if (selected) themePreset.accentColor else Color.White.copy(alpha = 0.16f)), shape = RoundedCornerShape(50)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(50)),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
 @Composable
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        color = Color.White.copy(alpha = 0.88f),
+        color = Color.White.copy(alpha = 0.90f),
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
     )
@@ -432,21 +544,21 @@ private fun ThemePresetCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = Color.Transparent),
         border = ClickableSurfaceDefaults.border(
             border = Border(
                 border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) preset.accentColor else Color.White.copy(alpha = 0.18f)),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
             ),
-            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = RoundedCornerShape(16.dp)),
+            focusedBorder = Border(BorderStroke(2.5.dp, Color.White), shape = RoundedCornerShape(14.dp)),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
     ) {
         Box(
             modifier = Modifier
-                .width(164.dp)
-                .height(92.dp)
+                .width(156.dp)
+                .height(84.dp)
                 .background(Brush.linearGradient(preset.gradientColors))
                 .padding(12.dp),
         ) {
@@ -523,13 +635,13 @@ private fun ActionButtonCard(
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
+            containerColor = Color.White.copy(alpha = 0.10f),
             focusedContainerColor = themePreset.accentColor,
             contentColor = Color.White,
             focusedContentColor = Color(0xFF06101A),
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), shape = RoundedCornerShape(14.dp)),
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)), shape = RoundedCornerShape(14.dp)),
             focusedBorder = Border(BorderStroke(2.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(14.dp)),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
@@ -560,7 +672,7 @@ private fun StepperSettingCard(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(Color.White.copy(alpha = 0.10f))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -587,7 +699,7 @@ private fun StepButton(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.12f),
+            containerColor = Color.White.copy(alpha = 0.14f),
             focusedContainerColor = themePreset.accentColor,
             contentColor = Color.White,
             focusedContentColor = Color(0xFF06101A),
@@ -595,7 +707,7 @@ private fun StepButton(
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(border = BorderStroke(2.dp, themePreset.focusBorderColor), shape = CircleShape),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.10f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
     ) {
         Box(modifier = Modifier.size(32.dp), contentAlignment = Alignment.Center) {
             Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -618,14 +730,14 @@ private fun ToggleSettingCard(
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (checked) themePreset.accentColor.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.08f),
+            containerColor = if (checked) themePreset.accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
             focusedContainerColor = themePreset.accentColor,
             contentColor = Color.White,
             focusedContentColor = Color(0xFF06101A),
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, if (checked) themePreset.accentColor.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.14f)),
+                border = BorderStroke(1.dp, if (checked) themePreset.accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f)),
                 shape = RoundedCornerShape(14.dp),
             ),
             focusedBorder = Border(border = BorderStroke(2.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(14.dp)),
@@ -633,7 +745,7 @@ private fun ToggleSettingCard(
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(3.dp))
             Text(text = subtitle, fontSize = 11.sp)
         }

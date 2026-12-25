@@ -131,9 +131,40 @@ data class SystemStatus(
 
 enum class WallpaperMode {
     PRESET,
-    OCEAN_REEF,
+    BUILT_IN,
     IMAGE,
     VIDEO,
+}
+
+enum class WallpaperCategory(val label: String) {
+    DARK("Dark"),
+    BRIGHT("Bright"),
+}
+
+@Immutable
+data class BuiltInWallpaper(
+    val id: String,
+    val name: String,
+    val category: WallpaperCategory,
+    val isBright: Boolean,
+)
+
+enum class AutoWallpaperMode(val label: String) {
+    OFF("Manual"),
+    BY_THEME("Match Theme"),
+    DAY_NIGHT("Day / Night Schedule"),
+}
+
+enum class PerformancePreset(
+    val label: String,
+    val animDurationMs: Int,
+    val focusScale: Float,
+    val focusGlow: Float,
+    val blurEnabled: Boolean,
+) {
+    PERFORMANCE("Performance", 80, 1.02f, 0.0f, false),
+    BALANCED("Balanced", 175, 1.04f, 0.45f, true),
+    FLUID("Fluid", 210, 1.05f, 0.75f, true),
 }
 
 enum class AppCardStyle(val label: String) {
@@ -162,7 +193,12 @@ data class LauncherPreferences(
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
     val themePresetId: String = "crystal_glass",
-    val wallpaperMode: WallpaperMode = WallpaperMode.OCEAN_REEF,
+    val wallpaperMode: WallpaperMode = WallpaperMode.BUILT_IN,
+    val selectedBuiltInWallpaperId: String = "ocean_reef",
+    val darkThemeWallpaperId: String = "midnight_lake",
+    val brightThemeWallpaperId: String = "ocean_reef",
+    val autoWallpaperMode: AutoWallpaperMode = AutoWallpaperMode.OFF,
+    val performancePreset: PerformancePreset = PerformancePreset.BALANCED,
     val appCardStyle: AppCardStyle = AppCardStyle.ORIGINAL_BANNERS,
     val customWallpaperUri: String? = null,
     val customVideoUri: String? = null,
@@ -179,6 +215,9 @@ data class LauncherPreferences(
     val innerHighlightIntensity: Float = 0.0f,
     val shadowIntensity: Float = 0.0f,
     val focusGlowIntensity: Float = 0.45f,
+    val focusScale: Float = 1.04f,
+    val animationDurationMs: Int = 175,
+    val wallpaperTransitionMs: Int = 400,
     val cornerRadiusDp: Int = 20,
     val gridColumns: Int = 5,
     val gridSpacingDp: Int = 16,
@@ -191,6 +230,7 @@ data class LauncherPreferences(
     val use24HourClock: Boolean = false,
     val showWidgets: Boolean = true,
     val hideSidebar: Boolean = false,
+    val keepSidebarCollapsed: Boolean = false,
     val performanceMode: Boolean = false,
     val showWatchNext: Boolean = true,
     val showDemoChannels: Boolean = false,

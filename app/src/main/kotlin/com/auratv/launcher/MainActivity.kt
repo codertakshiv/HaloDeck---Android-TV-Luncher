@@ -8,22 +8,43 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.auratv.launcher.data.PerformancePreset
+import com.auratv.launcher.data.WallpaperCatalog
 import com.auratv.launcher.ui.LauncherTab
 import com.auratv.launcher.ui.LauncherViewModel
 import com.auratv.launcher.ui.apps.AppDrawerScreen
 import com.auratv.launcher.ui.components.AmbientWallpaper
 import com.auratv.launcher.ui.components.AppActionDialog
 import com.auratv.launcher.ui.components.DashboardHeader
+import com.auratv.launcher.ui.components.GlassBox
 import com.auratv.launcher.ui.components.SideNavRail
 import com.auratv.launcher.ui.home.HomeScreen
 import com.auratv.launcher.ui.settings.CustomizeScreen
@@ -34,6 +55,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
+    @OptIn(ExperimentalTvMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -42,9 +64,15 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val prefs = uiState.preferences
             val theme = uiState.activeTheme
+            val homeGridState = rememberLazyGridState()
 
-            BackHandler(enabled = uiState.selectedAppForMenu != null || uiState.activeTab != LauncherTab.HOME) {
+            BackHandler(
+                enabled = uiState.previewWallpaperId != null ||
+                    uiState.selectedAppForMenu != null ||
+                    uiState.activeTab != LauncherTab.HOME,
+            ) {
                 when {
+                    uiState.previewWallpaperId != null -> viewModel.previewWallpaper(null)
                     uiState.selectedAppForMenu != null -> viewModel.dismissAppMenu()
                     uiState.activeTab != LauncherTab.HOME -> viewModel.selectTab(LauncherTab.HOME)
                 }
@@ -55,33 +83,73 @@ class MainActivity : ComponentActivity() {
                     AmbientWallpaper(
                         themePreset = theme,
                         preferences = prefs,
+                        previewWallpaperId = uiState.previewWallpaperId,
                         applyGlassBlur = false,
                     )
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(
-                                start = if (prefs.hideSidebar) 20.dp else 0.dp,
-                                end = 20.dp,
-                                top = 16.dp,
-                                bottom = 16.dp,
-                            ),
-                    ) {
-                        if (!prefs.hideSidebar) {
-                            SideNavRail(
-                                activeTab = uiState.activeTab,
-                                themePreset = theme,
-                                preferences = prefs,
-                                onSelectTab = viewModel::selectTab,
-                            )
+                    if (uiState.previewWallpaperId != null) {
+                        // Full-screen Wallpaper Preview Overlay
+                        val previewAsset = WallpaperCatalog.findById(uiState.previewWallpaperId!!)
+                        val applyFocus = remember { FocusRequester() }
+                        LaunchedEffect(uiState.previewWallpaperId) {
+                            runCatching { applyFocus.requestFocus() }
                         }
-
-                        // Transparent main container so widgets, cards & sidebar float directly above the wallpaper
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(32.dp),
+                        ) {
+                            GlassBox(
+                                preferences = prefs,
+                                opacity = 0.25f,
+                                isBrightWallpaper = true,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .padding(bottom = 16.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    Text(
+                                        text = "${previewAsset.info.name} (${previewAsset.info.category.label})",
+                                        color = Color.White,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    PreviewActionBtn(
+                                        label = "Apply Wallpaper",
+                                        accent = theme.accentColor,
+                                        modifier = Modifier.focusRequester(applyFocus),
+                                        onClick = {
+                                            viewModel.setBuiltInWallpaper(previewAsset.info.id)
+                                            viewModel.previewWallpaper(null)
+                                        },
+                                    )
+                                    PreviewActionBtn(
+                                        label = "Reset to Default",
+                                        accent = theme.accentColor,
+                                        onClick = {
+                                            viewModel.setWallpaperPresetMode()
+                                            viewModel.previewWallpaper(null)
+                                        },
+                                    )
+                                    PreviewActionBtn(
+                                        label = "Cancel",
+                                        accent = theme.accentColor,
+                                        onClick = { viewModel.previewWallpaper(null) },
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        // Main content area with fixed left margin so overlay sidebar never shifts the grid
+                        val startPadding = if (prefs.hideSidebar) 20.dp else 86.dp
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
+                                .fillMaxSize()
+                                .padding(start = startPadding, end = 20.dp, top = 16.dp, bottom = 16.dp),
                         ) {
                             DashboardHeader(
                                 showWidgets = prefs.showWidgets,
@@ -92,7 +160,8 @@ class MainActivity : ComponentActivity() {
                                 onOpenSystemSettings = viewModel::openSystemSettings,
                             )
 
-                            val animMs = (180f / prefs.animationSpeed.coerceIn(0.5f, 1.5f)).toInt()
+                            val isPerf = prefs.performancePreset == PerformancePreset.PERFORMANCE || prefs.performanceMode
+                            val animMs = if (isPerf) 60 else prefs.animationDurationMs.coerceIn(80, 240)
                             Crossfade(
                                 targetState = uiState.activeTab,
                                 animationSpec = tween(durationMillis = animMs),
@@ -102,6 +171,7 @@ class MainActivity : ComponentActivity() {
                                 when (tab) {
                                     LauncherTab.HOME -> HomeScreen(
                                         uiState = uiState,
+                                        gridState = homeGridState,
                                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                                         onOpenAppMenu = viewModel::openAppMenu,
                                         onAppFocused = viewModel::onAppFocused,
@@ -113,6 +183,14 @@ class MainActivity : ComponentActivity() {
 
                                     LauncherTab.APPS -> AppDrawerScreen(
                                         uiState = uiState,
+                                        favoritesOnly = false,
+                                        onLaunchApp = { viewModel.launchApp(it.packageName) },
+                                        onOpenAppMenu = viewModel::openAppMenu,
+                                    )
+
+                                    LauncherTab.FAVORITES -> AppDrawerScreen(
+                                        uiState = uiState,
+                                        favoritesOnly = true,
                                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                                         onOpenAppMenu = viewModel::openAppMenu,
                                     )
@@ -135,24 +213,39 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
-                    }
 
-                    uiState.selectedAppForMenu?.let { app ->
-                        val pkg = app.packageName
-                        AppActionDialog(
-                            app = app,
-                            isPinned = prefs.pinnedPackages.contains(pkg),
-                            isHidden = prefs.hiddenPackages.contains(pkg),
-                            themePreset = theme,
-                            onOpen = { viewModel.launchApp(pkg) },
-                            onTogglePin = { viewModel.togglePin(pkg) },
-                            onMoveLeft = { viewModel.movePinnedApp(pkg, -1) },
-                            onMoveRight = { viewModel.movePinnedApp(pkg, 1) },
-                            onToggleHidden = { viewModel.toggleHidden(pkg) },
-                            onAppInfo = { viewModel.openAppInfo(pkg) },
-                            onUninstall = { viewModel.uninstallApp(pkg) },
-                            onDismiss = viewModel::dismissAppMenu,
-                        )
+                        // Floating overlay sidebar (never resizes or shifts the app grid)
+                        if (!prefs.hideSidebar) {
+                            SideNavRail(
+                                activeTab = uiState.activeTab,
+                                themePreset = theme,
+                                preferences = prefs,
+                                isBrightWallpaper = uiState.isBrightWallpaper,
+                                onSelectTab = viewModel::selectTab,
+                                onOpenSystemSettings = viewModel::openSystemSettings,
+                                modifier = Modifier
+                                    .align(Alignment.CenterStart)
+                                    .padding(top = 16.dp, bottom = 16.dp),
+                            )
+                        }
+
+                        uiState.selectedAppForMenu?.let { app ->
+                            val pkg = app.packageName
+                            AppActionDialog(
+                                app = app,
+                                isPinned = prefs.pinnedPackages.contains(pkg),
+                                isHidden = prefs.hiddenPackages.contains(pkg),
+                                themePreset = theme,
+                                onOpen = { viewModel.launchApp(pkg) },
+                                onTogglePin = { viewModel.togglePin(pkg) },
+                                onMoveLeft = { viewModel.movePinnedApp(pkg, -1) },
+                                onMoveRight = { viewModel.movePinnedApp(pkg, 1) },
+                                onToggleHidden = { viewModel.toggleHidden(pkg) },
+                                onAppInfo = { viewModel.openAppInfo(pkg) },
+                                onUninstall = { viewModel.uninstallApp(pkg) },
+                                onDismiss = viewModel::dismissAppMenu,
+                            )
+                        }
                     }
                 }
             }
@@ -162,5 +255,38 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshChannels()
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun PreviewActionBtn(
+    label: String,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.16f),
+            focusedContainerColor = accent,
+            contentColor = Color.White,
+            focusedContentColor = Color(0xFF06101A),
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)), shape = RoundedCornerShape(12.dp)),
+            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(12.dp)),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+    ) {
+        Text(
+            text = label,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+        )
     }
 }

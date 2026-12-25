@@ -8,12 +8,14 @@ import androidx.lifecycle.viewModelScope
 import com.auratv.launcher.data.AppInfo
 import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppRepository
+import com.auratv.launcher.data.AutoWallpaperMode
 import com.auratv.launcher.data.DashboardWidgetType
 import com.auratv.launcher.data.GeoLocationResult
 import com.auratv.launcher.data.LauncherPreferences
 import com.auratv.launcher.data.LauncherPreferencesRepository
 import com.auratv.launcher.data.MediaPlaybackState
 import com.auratv.launcher.data.MediaSessionRepository
+import com.auratv.launcher.data.PerformancePreset
 import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.SystemStatusRepository
 import com.auratv.launcher.data.ThemePreset
@@ -21,6 +23,7 @@ import com.auratv.launcher.data.ThemePresets
 import com.auratv.launcher.data.TvChannelRow
 import com.auratv.launcher.data.TvChannelsRepository
 import com.auratv.launcher.data.TvProgramItem
+import com.auratv.launcher.data.WallpaperCatalog
 import com.auratv.launcher.data.WallpaperMode
 import com.auratv.launcher.data.WeatherInfo
 import com.auratv.launcher.data.WeatherRepository
@@ -39,6 +42,7 @@ import kotlinx.coroutines.launch
 enum class LauncherTab {
     HOME,
     APPS,
+    FAVORITES,
     WIDGETS,
     CUSTOMIZE,
 }
@@ -59,6 +63,8 @@ data class LauncherUiState(
     val citySearchResults: List<GeoLocationResult> = emptyList(),
     val selectedAppForMenu: AppInfo? = null,
     val lastFocusedPackage: String? = null,
+    val previewWallpaperId: String? = null,
+    val isBrightWallpaper: Boolean = true,
     val isUsingDemoChannels: Boolean = false,
 )
 
@@ -75,6 +81,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val lastFocusedPackage = MutableStateFlow<String?>(null)
+    private val previewWallpaperId = MutableStateFlow<String?>(null)
     private val realWatchNext = MutableStateFlow<List<TvProgramItem>>(emptyList())
     private val realChannels = MutableStateFlow<List<TvChannelRow>>(emptyList())
     private val weatherFlow = MutableStateFlow(weatherRepo.loadCachedOrDefault("New Delhi"))
@@ -114,6 +121,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         mediaRepo.observePlayback(),
         citySearchResults,
         lastFocusedPackage,
+        previewWallpaperId,
     ) { values ->
         val tab = values[0] as LauncherTab
         @Suppress("UNCHECKED_CAST")
@@ -130,6 +138,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         @Suppress("UNCHECKED_CAST")
         val cities = values[9] as List<GeoLocationResult>
         val lastFocused = values[10] as String?
+        val previewId = values[11] as String?
 
         val appByPkg = apps.associateBy { it.packageName }
         val visible = apps.filterNot { prefs.hiddenPackages.contains(it.packageName) }
@@ -159,6 +168,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             focusOverride = prefs.focusColorOverride,
         )
 
+        val activeBuiltIn = WallpaperCatalog.resolveActiveWallpaper(prefs, resolvedTheme.isLight)
+        val isBright = when (prefs.wallpaperMode) {
+            WallpaperMode.BUILT_IN -> activeBuiltIn.info.isBright
+            WallpaperMode.PRESET -> resolvedTheme.isLight
+            else -> false
+        }
+
         LauncherUiState(
             activeTab = tab,
             allApps = apps,
@@ -175,6 +191,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             citySearchResults = cities,
             selectedAppForMenu = menuApp,
             lastFocusedPackage = lastFocused,
+            previewWallpaperId = previewId,
+            isBrightWallpaper = isBright,
             isUsingDemoChannels = useDemo,
         )
     }.stateIn(
@@ -283,6 +301,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Appearance & Preferences
     fun selectThemePreset(presetId: String) = viewModelScope.launch { prefsRepo.setThemePreset(presetId) }
     fun setWallpaperMode(mode: WallpaperMode) = viewModelScope.launch { prefsRepo.setWallpaperMode(mode) }
+    fun setBuiltInWallpaper(id: String) = viewModelScope.launch { prefsRepo.setBuiltInWallpaper(id) }
+    fun setDarkThemeWallpaper(id: String) = viewModelScope.launch { prefsRepo.setDarkThemeWallpaper(id) }
+    fun setBrightThemeWallpaper(id: String) = viewModelScope.launch { prefsRepo.setBrightThemeWallpaper(id) }
+    fun setAutoWallpaperMode(mode: AutoWallpaperMode) = viewModelScope.launch { prefsRepo.setAutoWallpaperMode(mode) }
+    fun setPerformancePreset(preset: PerformancePreset) = viewModelScope.launch { prefsRepo.setPerformancePreset(preset) }
+    fun setKeepSidebarCollapsed(v: Boolean) = viewModelScope.launch { prefsRepo.setKeepSidebarCollapsed(v) }
+    fun setFocusScale(v: Float) = viewModelScope.launch { prefsRepo.setFocusScale(v) }
+    fun setAnimationDurationMs(v: Int) = viewModelScope.launch { prefsRepo.setAnimationDurationMs(v) }
+    fun setWallpaperTransitionMs(v: Int) = viewModelScope.launch { prefsRepo.setWallpaperTransitionMs(v) }
+    fun previewWallpaper(id: String?) { previewWallpaperId.value = id }
     fun setWallpaperPresetMode() = viewModelScope.launch { prefsRepo.setWallpaperPresetMode() }
     fun setAppCardStyle(style: AppCardStyle) = viewModelScope.launch { prefsRepo.setAppCardStyle(style) }
     fun setCustomWallpaperUri(uri: String?) = viewModelScope.launch { prefsRepo.setCustomWallpaperUri(uri) }

@@ -4,18 +4,14 @@
         <shape android:shape="rectangle">
             <gradient
                 android:angle="135"
-                android:endColor="#0F172A"
-                android:centerColor="#1E1B4B"
-                android:startColor="#090D16" />
-            <corners android:radius="12dp" />
+                android:centerColor="#0E3A5E"
+                android:endColor="#071526"
+                android:startColor="#0A547A" />
         </shape>
     </item>
     <item
-        android:width="320dp"
-        android:height="180dp"
-        android:gravity="center">
-        <shape android:shape="oval">
-            <solid android:color="#2238BDF8" />
-        </shape>
-    </item>
+        android:width="140dp"
+        android:height="140dp"
+        android:drawable="@drawable/ic_launcher_foreground"
+        android:gravity="center" />
 </layer-list>

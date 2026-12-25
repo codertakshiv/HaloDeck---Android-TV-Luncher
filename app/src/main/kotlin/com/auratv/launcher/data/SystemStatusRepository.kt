@@ -7,9 +7,12 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Environment
 import android.os.StatFs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -21,7 +24,7 @@ class SystemStatusRepository(private val context: Context) {
             emit(readCurrentStatus(use24HourClock))
             delay(15_000L)
         }
-    }
+    }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     fun readCurrentStatus(use24HourClock: Boolean): SystemStatus {
         val now = LocalDateTime.now()

@@ -27,22 +27,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
@@ -64,6 +67,7 @@ fun AppCard(
     isPinned: Boolean,
     themePreset: ThemePreset,
     preferences: LauncherPreferences = LauncherPreferences(),
+    isBrightWallpaper: Boolean = true,
     onFocused: () -> Unit = {},
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -92,25 +96,19 @@ fun AppCard(
         }
     }
 
+    val focusVisuals = rememberFocusVisualState(isFocused = isFocused, preferences = preferences)
     val shape = RoundedCornerShape(preferences.cornerRadiusDp.dp)
-    val tint = Color(preferences.glassTintHex)
-    val baseAlpha = preferences.cardTransparency.coerceIn(0.08f, 0.85f)
-    val focusedAlpha = (baseAlpha + 0.08f).coerceAtMost(0.92f)
-    val labelColor = if (themePreset.isLight) Color(0xFF0F172A) else Color.White
-
-    val focusShadow = if (isFocused && !preferences.performanceMode && preferences.focusGlowIntensity > 0.05f) {
-        Modifier.shadow(
-            elevation = (preferences.focusGlowIntensity * 12f).dp,
-            shape = shape,
-            ambientColor = themePreset.focusBorderColor,
-            spotColor = themePreset.focusBorderColor,
-        )
+    val adaptiveTint = if (isBrightWallpaper) Color(0xFF0A1420) else Color(preferences.glassTintHex)
+    val baseAlpha = if (isBrightWallpaper) {
+        (preferences.cardTransparency + 0.14f).coerceIn(0.18f, 0.72f)
     } else {
-        Modifier
+        preferences.cardTransparency.coerceIn(0.08f, 0.75f)
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .zIndex(if (isFocused) 1f else 0f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Surface(
@@ -119,7 +117,10 @@ fun AppCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .then(focusShadow)
+                .graphicsLayer {
+                    scaleX = focusVisuals.scale
+                    scaleY = focusVisuals.scale
+                }
                 .onFocusChanged {
                     isFocused = it.isFocused
                     if (it.isFocused) onFocused()
@@ -134,23 +135,26 @@ fun AppCard(
                 },
             shape = ClickableSurfaceDefaults.shape(shape = shape),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = tint.copy(alpha = baseAlpha),
-                focusedContainerColor = tint.copy(alpha = focusedAlpha),
+                containerColor = adaptiveTint.copy(alpha = baseAlpha),
+                focusedContainerColor = adaptiveTint.copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.85f)),
             ),
             border = ClickableSurfaceDefaults.border(
                 border = Border(
                     border = BorderStroke(
                         width = preferences.borderThicknessDp.dp,
-                        color = Color.White.copy(alpha = preferences.borderOpacity.coerceIn(0.06f, 0.45f)),
+                        color = Color.White.copy(alpha = preferences.borderOpacity.coerceIn(0.06f, 0.40f)),
                     ),
                     shape = shape,
                 ),
                 focusedBorder = Border(
-                    border = BorderStroke(2.dp, themePreset.focusBorderColor),
+                    border = BorderStroke(
+                        width = 2.dp,
+                        color = themePreset.focusBorderColor.copy(alpha = focusVisuals.borderAlpha.coerceAtLeast(0.85f)),
+                    ),
                     shape = shape,
                 ),
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 val bBmp = if (useBannerMode) bannerBitmap else null
@@ -177,7 +181,7 @@ fun AppCard(
                             Icon(
                                 imageVector = Icons.Rounded.Tv,
                                 contentDescription = app.label,
-                                tint = labelColor.copy(alpha = 0.78f),
+                                tint = Color.White.copy(alpha = 0.80f),
                                 modifier = Modifier.size(40.dp),
                             )
                         }
@@ -209,9 +213,16 @@ fun AppCard(
 
             Text(
                 text = app.label,
-                color = if (isFocused) labelColor else labelColor.copy(alpha = 0.85f),
-                fontSize = (12f * preferences.fontScale).sp,
-                fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.90f),
+                style = TextStyle(
+                    fontSize = (12f * preferences.fontScale).sp,
+                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.70f),
+                        offset = Offset(0f, 1.5f),
+                        blurRadius = 4f,
+                    ),
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 4.dp),
@@ -240,22 +251,22 @@ fun ProgramCard(
                 .fillMaxWidth()
                 .height(140.dp)
                 .onFocusChanged { isFocused = it.isFocused },
-            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+            shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
             colors = ClickableSurfaceDefaults.colors(
-                containerColor = themePreset.cardSurfaceColor,
-                focusedContainerColor = themePreset.cardSurfaceColor,
+                containerColor = themePreset.cardSurfaceColor.copy(alpha = 0.25f),
+                focusedContainerColor = themePreset.cardSurfaceColor.copy(alpha = 0.35f),
             ),
             border = ClickableSurfaceDefaults.border(
                 border = Border(
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+                    shape = RoundedCornerShape(16.dp),
                 ),
                 focusedBorder = Border(
-                    border = BorderStroke(2.5.dp, themePreset.focusBorderColor),
-                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(2.dp, themePreset.focusBorderColor),
+                    shape = RoundedCornerShape(16.dp),
                 ),
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (!program.posterUri.isNullOrBlank()) {
@@ -272,7 +283,7 @@ fun ProgramCard(
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        themePreset.cardSurfaceColor,
+                                        themePreset.cardSurfaceColor.copy(alpha = 0.4f),
                                         themePreset.accentColor.copy(alpha = 0.22f),
                                     )
                                 )
@@ -287,62 +298,16 @@ fun ProgramCard(
                         )
                     }
                 }
-
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(10.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.65f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = program.channelName,
-                        color = themePreset.accentColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                if (program.progressPercent > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .fillMaxWidth()
-                            .height(4.dp)
-                            .background(Color.White.copy(alpha = 0.25f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(program.progressPercent)
-                                .height(4.dp)
-                                .background(themePreset.accentColor),
-                        )
-                    }
-                }
             }
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+        Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = program.title,
-            color = if (isFocused) Color.White else Color.White.copy(alpha = 0.86f),
-            fontSize = 14.sp,
-            fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isFocused) Color.White else Color.White.copy(alpha = 0.88f),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
         )
-        if (!program.subtitle.isNullOrBlank()) {
-            Text(
-                text = program.subtitle,
-                color = Color.White.copy(alpha = 0.58f),
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 4.dp),
-            )
-        }
     }
 }
