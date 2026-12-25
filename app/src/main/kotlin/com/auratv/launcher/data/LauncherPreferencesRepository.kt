@@ -81,6 +81,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val AMBIENT_SLIDESHOW_SEC = intPreferencesKey("ambient_slideshow_sec")
         val AMBIENT_CLOCK_SCALE = floatPreferencesKey("ambient_clock_scale")
         val STARTUP_ANIMATION_PRESET = stringPreferencesKey("startup_animation_preset")
+        val HALO_CONNECT_ENABLED = booleanPreferencesKey("halo_connect_enabled")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val HIDE_SIDEBAR = booleanPreferencesKey("hide_sidebar")
         val KEEP_SIDEBAR_COLLAPSED = booleanPreferencesKey("keep_sidebar_collapsed")
@@ -198,6 +199,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             ambientSlideshowSec = prefs[Keys.AMBIENT_SLIDESHOW_SEC] ?: 12,
             ambientClockScale = prefs[Keys.AMBIENT_CLOCK_SCALE] ?: 1.0f,
             startupAnimationPreset = startupPreset,
+            haloConnectEnabled = prefs[Keys.HALO_CONNECT_ENABLED] ?: false,
             showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true,
             hideSidebar = prefs[Keys.HIDE_SIDEBAR] ?: false,
             keepSidebarCollapsed = prefs[Keys.KEEP_SIDEBAR_COLLAPSED] ?: false,
@@ -447,6 +449,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setStartupAnimationPreset(preset: StartupAnimationPreset) {
         context.launcherDataStore.edit { it[Keys.STARTUP_ANIMATION_PRESET] = preset.name }
     }
+    suspend fun setHaloConnectEnabled(v: Boolean) = editBool(Keys.HALO_CONNECT_ENABLED, v)
     suspend fun setShowWidgets(v: Boolean) = editBool(Keys.SHOW_WIDGETS, v)
     suspend fun setHideSidebar(v: Boolean) = editBool(Keys.HIDE_SIDEBAR, v)
     suspend fun setKeepSidebarCollapsed(v: Boolean) = editBool(Keys.KEEP_SIDEBAR_COLLAPSED, v)

@@ -66,6 +66,9 @@ dependencies {
   implementation(libs.androidx.tvprovider)
   implementation(libs.androidx.datastore.preferences)
   implementation(libs.coil.compose)
+  implementation(libs.nanohttpd)
+  implementation(libs.nanohttpd.websocket)
+  implementation(libs.zxing.core)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Instrumented tests

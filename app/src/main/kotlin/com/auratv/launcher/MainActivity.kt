@@ -60,6 +60,8 @@ import com.auratv.launcher.ui.components.DashboardHeader
 import com.auratv.launcher.ui.components.GlassBox
 import com.auratv.launcher.ui.components.SideNavRail
 import com.auratv.launcher.ui.components.StartupAnimationOverlay
+import com.auratv.launcher.ui.connect.HaloConnectScreen
+import com.auratv.launcher.ui.connect.PairingApprovalDialog
 import com.auratv.launcher.ui.controlcenter.HaloControlCenterOverlay
 import com.auratv.launcher.ui.health.DeviceHealthOverlay
 import com.auratv.launcher.ui.home.HomeScreen
@@ -106,6 +108,15 @@ class MainActivity : ComponentActivity() {
             val deviceHealthSnapshot by viewModel.deviceHealthSnapshot.collectAsStateWithLifecycle()
             val ambientModeOpen by viewModel.isAmbientModeOpen.collectAsStateWithLifecycle()
             val clockStatus by viewModel.clockStatus.collectAsStateWithLifecycle()
+            val haloConnectState by viewModel.haloConnectState.collectAsStateWithLifecycle()
+            val pendingPairing by viewModel.pendingPairingRequest.collectAsStateWithLifecycle()
+
+            LaunchedEffect(Unit) {
+                viewModel.remoteKeyEvents.collect { keyCode ->
+                    window.decorView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, keyCode))
+                    window.decorView.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, keyCode))
+                }
+            }
 
             var showStartup by remember {
                 val shouldPlay = savedInstanceState == null && !ColdStartTracker.hasPlayed
@@ -286,6 +297,15 @@ class MainActivity : ComponentActivity() {
                                         onRefreshWeather = viewModel::refreshWeather,
                                     )
 
+                                    LauncherTab.CONNECT -> HaloConnectScreen(
+                                        connectState = haloConnectState,
+                                        themePreset = theme,
+                                        onToggleEnabled = viewModel::toggleHaloConnect,
+                                        onRegenerateQr = viewModel::regenerateConnectQr,
+                                        onRevokeDevice = viewModel::revokeConnectedDevice,
+                                        onForgetAll = viewModel::forgetAllConnectDevices,
+                                    )
+
                                     LauncherTab.CUSTOMIZE -> CustomizeScreen(
                                         uiState = uiState,
                                         viewModel = viewModel,
@@ -380,6 +400,10 @@ class MainActivity : ComponentActivity() {
                                     onOpenSpeedTest = viewModel::openSpeedTest,
                                     onOpenAmbientMode = viewModel::openAmbientMode,
                                     onOpenDeviceHealth = viewModel::openDeviceHealth,
+                                    onOpenHaloConnect = {
+                                        viewModel.closeControlCenter()
+                                        viewModel.selectTab(LauncherTab.CONNECT)
+                                    },
                                     onOpenWifiSettings = viewModel::openWifiSettings,
                                     onOpenBluetoothSettings = viewModel::openBluetoothSettings,
                                     onOpenDisplaySettings = viewModel::openDisplaySettings,
@@ -478,6 +502,18 @@ class MainActivity : ComponentActivity() {
                                     performanceMode = prefs.performanceMode,
                                     themePreset = theme,
                                     onFinished = { showStartup = false },
+                                )
+                            }
+                        }
+
+                        pendingPairing?.let { req ->
+                            Box(modifier = Modifier.fillMaxSize().zIndex(65f)) {
+                                PairingApprovalDialog(
+                                    request = req,
+                                    themePreset = theme,
+                                    onAllowRemember = { viewModel.approvePairing(remember = true) },
+                                    onAllowOnce = { viewModel.approvePairing(remember = false) },
+                                    onDeny = viewModel::denyPairing,
                                 )
                             }
                         }

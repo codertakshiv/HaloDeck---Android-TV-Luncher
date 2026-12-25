@@ -5,9 +5,16 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.auratv.launcher.connect.HaloConnectAuthManager
+import com.auratv.launcher.connect.HaloConnectServer
+import com.auratv.launcher.connect.HaloRemoteCommandListener
+import com.auratv.launcher.connect.NetworkAddressResolver
+import com.auratv.launcher.connect.PairingRequest
 import com.auratv.launcher.data.AmbientPreset
 import com.auratv.launcher.data.AppInfo
 import com.auratv.launcher.data.AppCardStyle
@@ -49,12 +56,17 @@ import com.auratv.launcher.data.WallpaperMode
 import com.auratv.launcher.data.WeatherInfo
 import com.auratv.launcher.data.WeatherRepository
 import com.auratv.launcher.data.WidgetSize
+import com.auratv.launcher.ui.connect.HaloConnectUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -62,12 +74,16 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
 
 enum class LauncherTab {
     HOME,
     APPS,
     FAVORITES,
     WIDGETS,
+    CONNECT,
     CUSTOMIZE,
 }
 
@@ -134,6 +150,15 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val lastInteractionMs = MutableStateFlow(System.currentTimeMillis())
     private var isForegroundResumed = false
 
+    // Halo Connect & Halo Remote
+    private val connectAuthManager = HaloConnectAuthManager(application)
+    private var connectServer: HaloConnectServer? = null
+    private var connectPort: Int = 8765
+    val haloConnectState = MutableStateFlow(HaloConnectUiState())
+    val pendingPairingRequest = MutableStateFlow<PairingRequest?>(null)
+    private val _remoteKeyEvents = MutableSharedFlow<Int>(extraBufferCapacity = 32)
+    val remoteKeyEvents: SharedFlow<Int> = _remoteKeyEvents.asSharedFlow()
+
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val lastFocusedPackage = MutableStateFlow<String?>(null)
@@ -165,6 +190,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         timeSyncRepo.registerListeners { syncTimeNow() }
         viewModelScope.launch {
             prefsRepo.preferences.collect { latestPrefs.value = it }
+        }
+        viewModelScope.launch {
+            prefsRepo.preferences.map { it.haloConnectEnabled }.distinctUntilChanged().collect { enabled ->
+                if (enabled) startHaloConnectServer() else stopHaloConnectServer()
+            }
+        }
+        viewModelScope.launch {
+            uiState.collect {
+                connectServer?.broadcastState()
+            }
         }
         // Inactivity monitor for Halo Ambient Mode (only active while HaloDeck is foregrounded)
         viewModelScope.launch {
@@ -215,6 +250,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         super.onCleared()
         timeSyncRepo.unregisterListeners()
+        stopHaloConnectServer()
     }
 
     val uiState: StateFlow<LauncherUiState> = combine(
@@ -734,6 +770,224 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun openStorageSettings() = deviceHealthRepo.openStorageSettings()
+
+    // Halo Connect & Halo Remote
+    fun toggleHaloConnect() {
+        val next = !latestPrefs.value.haloConnectEnabled
+        viewModelScope.launch { prefsRepo.setHaloConnectEnabled(next) }
+    }
+
+    fun regenerateConnectQr() {
+        val token = connectAuthManager.generatePairingToken()
+        val ip = NetworkAddressResolver.findLocalIpv4Address()
+        val baseUrl = ip?.let { "http://$it:$connectPort" }
+        haloConnectState.value = haloConnectState.value.copy(
+            localUrl = baseUrl,
+            pairingUrl = baseUrl?.let { "$it/?pair=$token" },
+            devices = connectAuthManager.listDevices(),
+        )
+    }
+
+    fun approvePairing(remember: Boolean) {
+        val req = pendingPairingRequest.value ?: return
+        connectAuthManager.approveRequest(req.requestId, remember)
+        pendingPairingRequest.value = connectAuthManager.getFirstPendingRequest()
+        refreshConnectDevices()
+    }
+
+    fun denyPairing() {
+        val req = pendingPairingRequest.value ?: return
+        connectAuthManager.denyRequest(req.requestId)
+        pendingPairingRequest.value = connectAuthManager.getFirstPendingRequest()
+    }
+
+    fun revokeConnectedDevice(deviceId: String) {
+        connectServer?.disconnectDevice(deviceId)
+        connectAuthManager.revokeDevice(deviceId)
+        refreshConnectDevices()
+    }
+
+    fun forgetAllConnectDevices() {
+        connectServer?.closeAllSockets()
+        connectAuthManager.forgetAllDevices()
+        refreshConnectDevices()
+    }
+
+    private fun refreshConnectDevices() {
+        haloConnectState.value = haloConnectState.value.copy(devices = connectAuthManager.listDevices())
+    }
+
+    private fun startHaloConnectServer() {
+        if (connectServer != null) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val listener = object : HaloRemoteCommandListener {
+                override fun onRemoteCommand(type: String, payload: JSONObject) = handleRemoteCommand(type, payload)
+                override fun onWallpaperUploaded(localFilePath: String, applyNow: Boolean) {
+                    if (applyNow) setCustomWallpaperUri(Uri.fromFile(java.io.File(localFilePath)).toString())
+                }
+                override fun onPairingRequested(request: PairingRequest) {
+                    pendingPairingRequest.value = request
+                }
+                override fun currentTvName(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
+                override fun currentStateJson(): JSONObject = buildRemoteStateJson()
+                override fun getAppByPackage(packageName: String): AppInfo? =
+                    uiState.value.allApps.firstOrNull { it.packageName == packageName }
+            }
+
+            var started = false
+            for (p in 8765..8775) {
+                val server = HaloConnectServer(getApplication(), p, connectAuthManager, listener)
+                val ok = runCatching { server.start(5000, false); true }.getOrDefault(false)
+                if (ok) {
+                    connectServer = server
+                    connectPort = p
+                    started = true
+                    break
+                }
+            }
+            val token = connectAuthManager.generatePairingToken()
+            val ip = NetworkAddressResolver.findLocalIpv4Address()
+            val baseUrl = ip?.let { "http://$it:$connectPort" }
+            haloConnectState.value = HaloConnectUiState(
+                enabled = true,
+                serverRunning = started,
+                localUrl = baseUrl,
+                pairingUrl = baseUrl?.let { "$it/?pair=$token" },
+                port = connectPort,
+                devices = connectAuthManager.listDevices(),
+            )
+        }
+    }
+
+    private fun stopHaloConnectServer() {
+        connectServer?.closeAllSockets()
+        runCatching { connectServer?.stop() }
+        connectServer = null
+        pendingPairingRequest.value = null
+        haloConnectState.value = HaloConnectUiState(enabled = false, devices = connectAuthManager.listDevices())
+    }
+
+    private fun handleRemoteCommand(cmd: String, payload: JSONObject) {
+        onUserInteraction()
+        if (isAmbientModeOpen.value) closeAmbientMode()
+        when (cmd) {
+            "DPAD_UP" -> _remoteKeyEvents.tryEmit(KeyEvent.KEYCODE_DPAD_UP)
+            "DPAD_DOWN" -> _remoteKeyEvents.tryEmit(KeyEvent.KEYCODE_DPAD_DOWN)
+            "DPAD_LEFT" -> _remoteKeyEvents.tryEmit(KeyEvent.KEYCODE_DPAD_LEFT)
+            "DPAD_RIGHT" -> _remoteKeyEvents.tryEmit(KeyEvent.KEYCODE_DPAD_RIGHT)
+            "DPAD_CENTER" -> _remoteKeyEvents.tryEmit(KeyEvent.KEYCODE_DPAD_CENTER)
+            "BACK" -> _remoteKeyEvents.tryEmit(KeyEvent.KEYCODE_BACK)
+            "HOME" -> viewModelScope.launch {
+                closeSpotlight()
+                closeControlCenter()
+                closeSpeedTest()
+                closeDeviceHealth()
+                selectTab(LauncherTab.HOME)
+            }
+            "VOLUME_UP" -> adjustVolume(1)
+            "VOLUME_DOWN" -> adjustVolume(-1)
+            "VOLUME_MUTE" -> audioManager?.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE, 0)
+            "MEDIA_PLAY_PAUSE" -> mediaPlayPause()
+            "MEDIA_NEXT" -> mediaNext()
+            "MEDIA_PREV" -> mediaPrevious()
+            "OPEN_SPOTLIGHT" -> openSpotlight()
+            "OPEN_CONTROL_CENTER" -> openControlCenter()
+            "OPEN_AMBIENT" -> openAmbientMode()
+            "OPEN_HEALTH" -> openDeviceHealth()
+            "OPEN_SPEEDTEST" -> openSpeedTest()
+            "TEXT_INPUT" -> {
+                if (!isSpotlightOpen.value) openSpotlight()
+                onSpotlightQueryChange(payload.optString("text"))
+            }
+            "TEXT_SUBMIT" -> {
+                if (!isSpotlightOpen.value) openSpotlight()
+                val text = payload.optString("text")
+                onSpotlightQueryChange(text)
+                val first = spotlightResults.value.values.flatten().firstOrNull()
+                if (first != null) executeSpotlightItem(first)
+            }
+            "LAUNCH_APP" -> launchApp(payload.optString("packageName"))
+            "TOGGLE_PIN" -> togglePin(payload.optString("packageName"))
+            "REORDER_PIN" -> movePinnedApp(payload.optString("packageName"), payload.optInt("delta", 0))
+            "TOGGLE_HIDE" -> toggleHidden(payload.optString("packageName"))
+            "SET_THEME" -> selectThemePreset(payload.optString("id"))
+            "SET_WALLPAPER" -> setBuiltInWallpaper(payload.optString("id"))
+            "TOGGLE_CARD_STYLE" -> {
+                val next = if (latestPrefs.value.appCardStyle == AppCardStyle.ORIGINAL_BANNERS) {
+                    AppCardStyle.GLASS_CARDS
+                } else {
+                    AppCardStyle.ORIGINAL_BANNERS
+                }
+                setAppCardStyle(next)
+            }
+            "CYCLE_NAV_MODE" -> cycleNavQuality()
+            "RESET_APPEARANCE" -> viewModelScope.launch {
+                prefsRepo.setThemePreset("crystal_glass")
+                prefsRepo.setBuiltInWallpaper("ocean_reef")
+                prefsRepo.setAppCardStyle(AppCardStyle.ORIGINAL_BANNERS)
+            }
+            "START_SPEEDTEST" -> {
+                openSpeedTest()
+                startSpeedTest()
+            }
+        }
+    }
+
+    private fun buildRemoteStateJson(): JSONObject {
+        val state = uiState.value
+        val prefs = state.preferences
+        val pinnedSet = prefs.pinnedPackages.toSet()
+        val hiddenSet = prefs.hiddenPackages
+
+        val appsArr = JSONArray()
+        state.allApps.forEach { app ->
+            appsArr.put(
+                JSONObject().apply {
+                    put("packageName", app.packageName)
+                    put("label", app.label)
+                    put("isTvApp", app.isTvApp)
+                    put("pinned", pinnedSet.contains(app.packageName))
+                    put("hidden", hiddenSet.contains(app.packageName))
+                }
+            )
+        }
+
+        val themesArr = JSONArray()
+        ThemePresets.all.forEach { t ->
+            themesArr.put(JSONObject().apply { put("id", t.id); put("name", t.name) })
+        }
+
+        val wpArr = JSONArray()
+        WallpaperCatalog.all.forEach { w ->
+            wpArr.put(JSONObject().apply { put("id", w.info.id); put("name", w.info.name) })
+        }
+
+        val h = deviceHealthRepo.readSnapshot()
+        val sp = speedTestProgress.value
+
+        return JSONObject().apply {
+            put("activeThemeId", prefs.themePresetId)
+            put("isLightTheme", state.activeTheme.isLight)
+            put("activeWallpaperId", prefs.selectedBuiltInWallpaperId)
+            put("appCardStyle", prefs.appCardStyle.label)
+            put("navMode", prefs.navigationPerformanceMode.label)
+            put("apps", appsArr)
+            put("themes", themesArr)
+            put("wallpapers", wpArr)
+            put("health", JSONObject().apply {
+                put("model", "${h.manufacturer} ${h.model}")
+                put("ramAvailMb", h.availableRamMb)
+                put("ramTotalMb", h.totalRamMb)
+                put("storageAvailGb", String.format(Locale.US, "%.1f", h.availableStorageGb))
+            })
+            put("speedTest", JSONObject().apply {
+                put("phase", sp.phase.name)
+                put("downloadMbps", String.format(Locale.US, "%.1f", sp.downloadMbps))
+                put("uploadMbps", String.format(Locale.US, "%.1f", sp.uploadMbps))
+                put("latencyMs", sp.latencyMs)
+            })
+        }
+    }
 
     fun openSystemSettings() {
         runCatching {

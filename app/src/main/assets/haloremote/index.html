@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="theme-color" content="#0A4D6E" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <link rel="icon" type="image/png" href="/icon-192.png" />
+  <title>Halo Remote</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <div class="topbar">
+      <div class="brand">
+        <img src="/icon-192.png" width="28" height="28" style="border-radius:8px" alt="Halo Remote" />
+        <span id="tvNameLabel">Halo Remote</span>
+      </div>
+      <div class="status-pill">
+        <span id="statusDot" class="dot"></span>
+        <span id="statusText">Disconnected</span>
+      </div>
+    </div>
+
+    <!-- Pairing View -->
+    <div id="pairView" class="glass-card hidden">
+      <h2 style="margin:0 0 6px">Pair with HaloDeck TV</h2>
+      <p id="pairMessage" class="muted">Scan the QR code on your television or enter the pairing token below.</p>
+      <div style="margin:12px 0">
+        <input id="deviceNameInput" type="text" placeholder="Your phone name (e.g. Pixel / iPhone)" />
+      </div>
+      <div style="margin:12px 0">
+        <input id="pairTokenInput" type="text" placeholder="Pairing token" />
+      </div>
+      <button id="pairSubmitBtn" class="btn primary" style="width:100%">Request Pairing</button>
+    </div>
+
+    <!-- Welcome / Install Banner -->
+    <div id="installBanner" class="glass-card hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div>
+          <strong>Welcome to Halo Remote!</strong>
+          <div id="installHint" class="muted">Add Halo Remote to your home screen for one-tap access.</div>
+        </div>
+        <button id="installBtn" class="btn primary" style="flex:0 0 auto">Install / Add</button>
+      </div>
+    </div>
+
+    <!-- Tab 1: Remote -->
+    <div id="tab-remote" class="tab-panel">
+      <div class="remote-split">
+        <div class="glass-card">
+          <div class="dpad-wrap">
+            <div class="dpad">
+              <button class="up-btn" data-hold-cmd="DPAD_UP">▲</button>
+              <button class="left-btn" data-hold-cmd="DPAD_LEFT">◀</button>
+              <button class="ok-btn" data-cmd="DPAD_CENTER">OK</button>
+              <button class="right-btn" data-hold-cmd="DPAD_RIGHT">▶</button>
+              <button class="down-btn" data-hold-cmd="DPAD_DOWN">▼</button>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button class="btn" data-cmd="BACK">Back</button>
+            <button class="btn" data-cmd="HOME">Halo Home</button>
+            <button class="btn" data-cmd="OPEN_SPOTLIGHT">Search</button>
+          </div>
+        </div>
+
+        <div>
+          <div class="glass-card">
+            <div class="muted" style="margin-bottom:8px">Volume &amp; Media</div>
+            <div class="btn-row" style="margin-bottom:8px">
+              <button class="btn" data-cmd="VOLUME_DOWN">Vol -</button>
+              <button class="btn" data-cmd="VOLUME_MUTE">Mute</button>
+              <button class="btn" data-cmd="VOLUME_UP">Vol +</button>
+            </div>
+            <div class="btn-row">
+              <button class="btn" data-cmd="MEDIA_PREV">Prev</button>
+              <button class="btn primary" data-cmd="MEDIA_PLAY_PAUSE">Play / Pause</button>
+              <button class="btn" data-cmd="MEDIA_NEXT">Next</button>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <div class="muted" style="margin-bottom:8px">Phone Keyboard → HaloDeck Search</div>
+            <div style="display:flex;gap:8px;margin-bottom:8px">
+              <input id="remoteKeyboardInput" type="text" placeholder="Type here to search on TV..." />
+              <button id="remoteSubmitTextBtn" class="btn primary" style="flex:0 0 auto">Go</button>
+            </div>
+            <div class="btn-row">
+              <button id="remoteClearTextBtn" class="btn">Clear Text</button>
+              <button class="btn" data-cmd="OPEN_CONTROL_CENTER">Control Center</button>
+            </div>
+          </div>
+
+          <div class="glass-card">
+            <div class="muted" style="margin-bottom:8px">HaloDeck Utilities</div>
+            <div class="btn-row">
+              <button class="btn" data-cmd="OPEN_AMBIENT">Ambient</button>
+              <button class="btn" data-cmd="OPEN_HEALTH">Health</button>
+              <button class="btn" data-cmd="OPEN_SPEEDTEST">Speed Test</button>
+            </div>
+            <p class="muted" style="margin:8px 0 0">Controls HaloDeck launcher navigation and supported Android TV media/volume APIs. Local HTTP on private network only.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Apps -->
+    <div id="tab-apps" class="tab-panel hidden">
+      <div class="glass-card">
+        <input id="appSearchInput" type="text" placeholder="Filter TV apps..." style="margin-bottom:10px" />
+        <div class="chip-row" id="appFilterChips">
+          <button class="chip active" data-filter="ALL">All</button>
+          <button class="chip" data-filter="FAV">Favorites</button>
+          <button class="chip" data-filter="TV">TV Apps</button>
+          <button class="chip" data-filter="OTHER">Other</button>
+          <button class="chip" data-filter="HIDDEN">Hidden</button>
+        </div>
+      </div>
+      <div id="appsContainer"></div>
+    </div>
+
+    <!-- Tab 3: Customize -->
+    <div id="tab-customize" class="tab-panel hidden">
+      <div class="glass-card">
+        <strong>Theme Preset</strong>
+        <div id="themeChips" class="chip-row" style="margin-top:8px"></div>
+        <div style="margin-top:10px" class="btn-row">
+          <button class="btn" id="toggleCardStyleBtn">Card Style: --</button>
+          <button class="btn" id="cycleNavModeBtn">Nav Speed: --</button>
+        </div>
+        <div style="margin-top:8px" class="btn-row">
+          <button class="btn danger" id="resetAppearanceBtn">Reset Appearance</button>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <strong>Built-in Wallpapers</strong>
+        <div id="wallpaperChips" class="chip-row" style="margin-top:8px"></div>
+      </div>
+
+      <div class="glass-card">
+        <strong>Upload Wallpaper from Phone</strong>
+        <p class="muted">JPEG, PNG, or WebP (max 10 MB). Stored locally on your TV — never uploaded to external servers.</p>
+        <input id="wpFileInput" type="file" accept="image/jpeg,image/png,image/webp" />
+        <img id="wpPreviewImg" class="preview-img hidden" alt="Wallpaper preview" />
+        <div id="wpUploadProgress" class="muted" style="margin:6px 0"></div>
+        <div class="btn-row">
+          <button id="wpUploadBtn" class="btn primary hidden">Apply Wallpaper to TV</button>
+          <button id="wpCancelBtn" class="btn hidden">Cancel</button>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <strong>TV Health &amp; Speed Test</strong>
+        <div id="healthSummaryText" class="muted" style="margin:6px 0">--</div>
+        <div id="speedSummaryText" class="muted" style="margin-bottom:8px">--</div>
+        <button id="runSpeedTestBtn" class="btn primary" style="width:100%">Run Speed Test on TV</button>
+      </div>
+    </div>
+
+    <!-- Tab 4: Settings -->
+    <div id="tab-settings" class="tab-panel hidden">
+      <div class="glass-card">
+        <strong>My Televisions</strong>
+        <div id="savedTvsList" style="margin-top:8px"></div>
+        <button id="pairNewTvBtn" class="btn" style="width:100%;margin-top:8px">Pair Another TV / New QR</button>
+      </div>
+
+      <div class="glass-card">
+        <strong>Remote Preferences</strong>
+        <div class="btn-row" style="margin-top:8px">
+          <button id="hapticToggleBtn" class="btn">Haptics: ON</button>
+          <button id="remoteThemeBtn" class="btn">Theme: Follow TV</button>
+        </div>
+      </div>
+
+      <div class="glass-card">
+        <strong>Help &amp; Troubleshooting</strong>
+        <ul class="muted" style="padding-left:18px;margin:8px 0">
+          <li>Ensure your phone and TV are on the same home Wi-Fi or Ethernet network.</li>
+          <li>Guest Wi-Fi networks often block device-to-device connections.</li>
+          <li>If the TV IP address changed, tap <em>Pair Another TV</em> and scan the QR code again.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav">
+    <button class="nav-item active" data-tab="remote">Remote</button>
+    <button class="nav-item" data-tab="apps">Apps</button>
+    <button class="nav-item" data-tab="customize">Customize</button>
+    <button class="nav-item" data-tab="settings">Settings</button>
+  </nav>
+
+  <script src="/app.js"></script>
+</body>
+</html>

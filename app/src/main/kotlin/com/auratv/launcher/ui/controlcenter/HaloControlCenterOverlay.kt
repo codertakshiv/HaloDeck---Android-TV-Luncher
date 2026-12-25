@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Tune
@@ -87,6 +88,7 @@ fun HaloControlCenterOverlay(
     onOpenSpeedTest: () -> Unit,
     onOpenAmbientMode: () -> Unit,
     onOpenDeviceHealth: () -> Unit,
+    onOpenHaloConnect: () -> Unit,
     onOpenWifiSettings: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
     onOpenDisplaySettings: () -> Unit,
@@ -329,6 +331,15 @@ fun HaloControlCenterOverlay(
                                 accent = theme.accentColor,
                                 active = false,
                                 onClick = onOpenDeviceHealth,
+                            )
+
+                            ControlCenterTileType.HALO_CONNECT -> ControlTileRow(
+                                icon = Icons.Rounded.QrCode2,
+                                title = "Halo Connect",
+                                subtitle = if (prefs.haloConnectEnabled) "Phone remote active" else "Disabled • Pair smartphone",
+                                accent = theme.accentColor,
+                                active = prefs.haloConnectEnabled,
+                                onClick = onOpenHaloConnect,
                             )
 
                             ControlCenterTileType.WIFI -> ControlTileRow(

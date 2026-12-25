@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
@@ -151,6 +152,14 @@ fun SideNavRail(
                     expanded = expanded,
                     accentColor = themePreset.accentColor,
                     onClick = { onSelectTab(LauncherTab.WIDGETS) },
+                )
+                RailNavItem(
+                    icon = Icons.Rounded.QrCode2,
+                    label = "Halo Connect",
+                    selected = activeTab == LauncherTab.CONNECT,
+                    expanded = expanded,
+                    accentColor = themePreset.accentColor,
+                    onClick = { onSelectTab(LauncherTab.CONNECT) },
                 )
             }
 

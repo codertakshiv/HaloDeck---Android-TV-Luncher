@@ -49,6 +49,23 @@
 ### Startup Animation
 - Cold-start-only cinematic **HaloDeck** logo reveal with **Classic Halo**, **Liquid Reveal**, **Crystal Pulse**, **Minimal Fade**, and **Disabled** presets (automatically skipped in Performance Mode or when system animator scale is `0`).
 
+### Halo Connect & Halo Remote (Smartphone Companion)
+- **Zero App Install Needed**: Open **Halo Connect** on your TV, scan the QR code with your phone camera, and approve the connection on your TV remote.
+- **Halo Remote Web/PWA Interface**: Responsive glassmorphic remote served directly from your TV over your local Wi-Fi/Ethernet:
+  - Circular **D-Pad** (with hold-to-repeat & optional haptics), **Back**, **Halo Home**, **Search**, **Volume / Mute**, **Media Playback**, and **Phone Keyboard** → **Halo Spotlight**.
+  - **Apps** tab: Search, launch, pin/unpin favorites, hide/unhide, and reorder favorites.
+  - **Customize** tab: Switch themes, wallpapers, card styles, and upload custom wallpapers (`JPEG`/`PNG`/`WebP`, max 10 MB) directly from your phone gallery.
+  - **My Televisions**: Save, rename, and switch between multiple paired HaloDeck TVs.
+- **Security**: Disabled by default; requires explicit TV-side Allow/Deny approval, single-use 5-minute pairing tokens, per-IP rate limiting, local host validation, and revocable session tokens. Local HTTP is used on private networks only.
+
+---
+
+## Open-Source Dependencies & Licenses
+- **NanoHTTPD & NanoHTTPD-WebSocket** (`2.3.1`) — BSD-3-Clause
+- **ZXing Core** (`3.5.3`) — Apache-2.0
+- **Coil Compose** (`2.7.0`) — Apache-2.0
+- **AndroidX / Jetpack Compose for TV / DataStore** — Apache-2.0
+
 ### Navigation & Performance
 - **Navigation Performance Modes**: `Instant` (`0ms`), `Smooth` (default, `110ms` / `1.025x` GPU scale), and `Cinematic`.
 - Floating overlay **Sidebar** (*Home*, *All Apps*, *Favorites*, *Widgets*, *Appearance*, *Settings*) that expands smoothly on focus without shifting the app grid.
