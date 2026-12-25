@@ -1,0 +1,151 @@
+package com.auratv.launcher.ui.apps
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.auratv.launcher.data.AppInfo
+import com.auratv.launcher.ui.LauncherUiState
+import com.auratv.launcher.ui.components.AppCard
+
+private enum class AppFilter(val label: String) {
+    ALL("All Apps"),
+    TV_ONLY("TV Apps"),
+    OTHER("Other Apps"),
+    HIDDEN("Hidden"),
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun AppDrawerScreen(
+    uiState: LauncherUiState,
+    onLaunchApp: (AppInfo) -> Unit,
+    onOpenAppMenu: (AppInfo) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var selectedFilter by remember { mutableStateOf(AppFilter.ALL) }
+    val pinnedSet = uiState.preferences.pinnedPackages.toSet()
+
+    val filteredApps = remember(uiState.visibleApps, uiState.hiddenApps, selectedFilter) {
+        when (selectedFilter) {
+            AppFilter.ALL -> uiState.visibleApps
+            AppFilter.TV_ONLY -> uiState.visibleApps.filter { it.isTvApp }
+            AppFilter.OTHER -> uiState.visibleApps.filter { !it.isTvApp }
+            AppFilter.HIDDEN -> uiState.hiddenApps
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 48.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "${selectedFilter.label} (${filteredApps.size})",
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Medium,
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                AppFilter.entries.forEach { filter ->
+                    val isSelected = selectedFilter == filter
+                    Surface(
+                        onClick = { selectedFilter = filter },
+                        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+                        colors = ClickableSurfaceDefaults.colors(
+                            containerColor = if (isSelected) uiState.activeTheme.accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
+                            focusedContainerColor = uiState.activeTheme.accentColor,
+                            contentColor = Color.White,
+                            focusedContentColor = Color(0xFF06101A),
+                        ),
+                        border = ClickableSurfaceDefaults.border(
+                            border = Border(
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isSelected) uiState.activeTheme.accentColor else Color.White.copy(alpha = 0.14f),
+                                ),
+                                shape = RoundedCornerShape(50),
+                            ),
+                            focusedBorder = Border(
+                                border = BorderStroke(2.dp, Color.White),
+                                shape = RoundedCornerShape(50),
+                            ),
+                        ),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                    ) {
+                        Text(
+                            text = filter.label,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        if (filteredApps.isEmpty()) {
+            Text(
+                text = if (selectedFilter == AppFilter.HIDDEN) {
+                    "No hidden apps. Long-press any app to hide it."
+                } else {
+                    "No apps found in this category."
+                },
+                color = Color.White.copy(alpha = 0.60f),
+                fontSize = 16.sp,
+                modifier = Modifier.padding(top = 32.dp),
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 192.dp),
+                contentPadding = PaddingValues(bottom = 48.dp, top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
+            ) {
+                items(filteredApps, key = { "drawer_${it.packageName}" }) { app ->
+                    AppCard(
+                        app = app,
+                        isPinned = pinnedSet.contains(app.packageName),
+                        themePreset = uiState.activeTheme,
+                        onClick = { onLaunchApp(app) },
+                        onLongClick = { onOpenAppMenu(app) },
+                    )
+                }
+            }
+        }
+    }
+}
