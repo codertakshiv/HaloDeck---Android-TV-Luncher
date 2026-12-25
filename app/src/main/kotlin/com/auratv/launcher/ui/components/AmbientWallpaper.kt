@@ -178,5 +178,13 @@ fun AmbientWallpaper(
                     .background(Color.Black.copy(alpha = adaptiveDim.coerceIn(0f, 0.85f)))
             )
         }
+
+        if (preferences.nightModeEnabled) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x552B1404))
+            )
+        }
     }
 }

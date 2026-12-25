@@ -10,6 +10,8 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,8 +57,11 @@ import com.auratv.launcher.ui.components.AppActionDialog
 import com.auratv.launcher.ui.components.DashboardHeader
 import com.auratv.launcher.ui.components.GlassBox
 import com.auratv.launcher.ui.components.SideNavRail
+import com.auratv.launcher.ui.controlcenter.HaloControlCenterOverlay
 import com.auratv.launcher.ui.home.HomeScreen
 import com.auratv.launcher.ui.settings.CustomizeScreen
+import com.auratv.launcher.ui.speedtest.SpeedTestOverlay
+import com.auratv.launcher.ui.spotlight.HaloSpotlightOverlay
 import com.auratv.launcher.ui.theme.AuraTVTheme
 import com.auratv.launcher.ui.widgets.WidgetManagerScreen
 
@@ -74,12 +84,34 @@ class MainActivity : ComponentActivity() {
             var isSidebarExpanded by remember { mutableStateOf(false) }
             val contentFocusRequester = remember { FocusRequester() }
 
+            val spotlightOpen by viewModel.isSpotlightOpen.collectAsStateWithLifecycle()
+            val spotlightQuery by viewModel.spotlightQuery.collectAsStateWithLifecycle()
+            val spotlightResults by viewModel.spotlightResults.collectAsStateWithLifecycle()
+
+            val controlCenterOpen by viewModel.isControlCenterOpen.collectAsStateWithLifecycle()
+            val volumePercent by viewModel.volumePercent.collectAsStateWithLifecycle()
+            val sleepRemaining by viewModel.sleepTimerMinutesRemaining.collectAsStateWithLifecycle()
+            val standbyActive by viewModel.isStandbyActive.collectAsStateWithLifecycle()
+
+            val speedTestOpen by viewModel.isSpeedTestOpen.collectAsStateWithLifecycle()
+            val speedProgress by viewModel.speedTestProgress.collectAsStateWithLifecycle()
+            val speedHistory by viewModel.speedTestHistory.collectAsStateWithLifecycle()
+            val speedLightweight by viewModel.lightweightSpeedTest.collectAsStateWithLifecycle()
+
             BackHandler(
-                enabled = uiState.previewWallpaperId != null ||
+                enabled = standbyActive ||
+                    speedTestOpen ||
+                    controlCenterOpen ||
+                    spotlightOpen ||
+                    uiState.previewWallpaperId != null ||
                     uiState.selectedAppForMenu != null ||
                     uiState.activeTab != LauncherTab.HOME,
             ) {
                 when {
+                    standbyActive -> viewModel.dismissStandby()
+                    speedTestOpen -> viewModel.closeSpeedTest()
+                    controlCenterOpen -> viewModel.closeControlCenter()
+                    spotlightOpen -> viewModel.closeSpotlight()
                     uiState.previewWallpaperId != null -> viewModel.previewWallpaper(null)
                     uiState.selectedAppForMenu != null -> viewModel.dismissAppMenu()
                     uiState.activeTab != LauncherTab.HOME -> viewModel.selectTab(LauncherTab.HOME)
@@ -87,7 +119,20 @@ class MainActivity : ComponentActivity() {
             }
 
             AuraTVTheme(accentColor = theme.accentColor) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyUp &&
+                                (event.key == Key.Search || event.key == Key.F3)
+                            ) {
+                                viewModel.openSpotlight()
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                ) {
                     AmbientWallpaper(
                         themePreset = theme,
                         preferences = prefs,
@@ -166,6 +211,8 @@ class MainActivity : ComponentActivity() {
                                 systemStatus = clockStatus,
                                 themePreset = theme,
                                 onToggleWidgets = { viewModel.selectTab(LauncherTab.WIDGETS) },
+                                onOpenSearch = viewModel::openSpotlight,
+                                onOpenControlCenter = viewModel::openControlCenter,
                                 onOpenWifiSettings = viewModel::openWifiSettings,
                                 onOpenSystemSettings = viewModel::openSystemSettings,
                             )
@@ -271,6 +318,106 @@ class MainActivity : ComponentActivity() {
                                 onUninstall = { viewModel.uninstallApp(pkg) },
                                 onDismiss = viewModel::dismissAppMenu,
                             )
+                        }
+
+                        if (spotlightOpen) {
+                            Box(modifier = Modifier.fillMaxSize().zIndex(30f)) {
+                                HaloSpotlightOverlay(
+                                    query = spotlightQuery,
+                                    resultsByCategory = spotlightResults,
+                                    recentSearches = prefs.recentSearches,
+                                    searchHistoryEnabled = prefs.searchHistoryEnabled,
+                                    suggestedApps = uiState.visibleApps,
+                                    themePreset = theme,
+                                    onQueryChange = viewModel::onSpotlightQueryChange,
+                                    onSelectItem = viewModel::executeSpotlightItem,
+                                    onSelectRecent = viewModel::onSpotlightQueryChange,
+                                    onClearHistory = viewModel::clearRecentSearches,
+                                    onToggleHistoryEnabled = viewModel::toggleSearchHistoryEnabled,
+                                    onLaunchSuggestedApp = {
+                                        viewModel.closeSpotlight()
+                                        viewModel.launchApp(it.packageName)
+                                    },
+                                    onDismiss = viewModel::closeSpotlight,
+                                )
+                            }
+                        }
+
+                        if (controlCenterOpen) {
+                            Box(modifier = Modifier.fillMaxSize().zIndex(35f)) {
+                                HaloControlCenterOverlay(
+                                    uiState = uiState,
+                                    volumePercent = volumePercent,
+                                    sleepTimerMinutesRemaining = sleepRemaining,
+                                    onAdjustVolume = viewModel::adjustVolume,
+                                    onMediaPlayPause = viewModel::mediaPlayPause,
+                                    onToggleNightMode = viewModel::toggleNightMode,
+                                    onCycleTheme = viewModel::cycleTheme,
+                                    onCycleWallpaper = viewModel::cycleWallpaper,
+                                    onCycleNavQuality = viewModel::cycleNavQuality,
+                                    onTogglePerformanceMode = viewModel::togglePerformanceMode,
+                                    onCycleSleepTimer = viewModel::cycleSleepTimer,
+                                    onOpenSpeedTest = viewModel::openSpeedTest,
+                                    onOpenWifiSettings = viewModel::openWifiSettings,
+                                    onOpenBluetoothSettings = viewModel::openBluetoothSettings,
+                                    onOpenDisplaySettings = viewModel::openDisplaySettings,
+                                    onOpenSoundSettings = viewModel::openSoundSettings,
+                                    onOpenSystemSettings = viewModel::openSystemSettings,
+                                    onToggleTileEnabled = viewModel::toggleControlCenterTile,
+                                    onMoveTile = viewModel::moveControlCenterTile,
+                                    onDismiss = viewModel::closeControlCenter,
+                                )
+                            }
+                        }
+
+                        if (speedTestOpen) {
+                            Box(modifier = Modifier.fillMaxSize().zIndex(40f)) {
+                                SpeedTestOverlay(
+                                    progress = speedProgress,
+                                    history = speedHistory,
+                                    lightweightMode = speedLightweight,
+                                    themePreset = theme,
+                                    onToggleLightweight = viewModel::toggleLightweightSpeedTest,
+                                    onStartTest = viewModel::startSpeedTest,
+                                    onCancelTest = viewModel::cancelSpeedTest,
+                                    onClearHistory = viewModel::clearSpeedTestHistory,
+                                    onDismiss = viewModel::closeSpeedTest,
+                                )
+                            }
+                        }
+
+                        if (standbyActive) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(50f)
+                                    .background(Color.Black.copy(alpha = 0.94f))
+                                    .focusable()
+                                    .clickable { viewModel.dismissStandby() }
+                                    .onKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyUp) {
+                                            viewModel.dismissStandby()
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "HaloDeck Standby Mode",
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 24.sp,
+                                        fontWeight = FontWeight.Light,
+                                    )
+                                    Text(
+                                        text = "Press any button to wake",
+                                        color = Color.White.copy(alpha = 0.45f),
+                                        fontSize = 14.sp,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

@@ -70,6 +70,10 @@ class LauncherPreferencesRepository(private val context: Context) {
         val SHOW_CLOCK = booleanPreferencesKey("show_clock")
         val SHOW_SECONDS = booleanPreferencesKey("show_seconds")
         val DATE_FORMAT_OPTION = stringPreferencesKey("date_format_option")
+        val SEARCH_HISTORY_ENABLED = booleanPreferencesKey("search_history_enabled")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches")
+        val NIGHT_MODE_ENABLED = booleanPreferencesKey("night_mode_enabled")
+        val CONTROL_CENTER_TILES = stringPreferencesKey("control_center_tiles")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val HIDE_SIDEBAR = booleanPreferencesKey("hide_sidebar")
         val KEEP_SIDEBAR_COLLAPSED = booleanPreferencesKey("keep_sidebar_collapsed")
@@ -168,6 +172,10 @@ class LauncherPreferencesRepository(private val context: Context) {
             showClock = prefs[Keys.SHOW_CLOCK] ?: true,
             showSeconds = prefs[Keys.SHOW_SECONDS] ?: false,
             dateFormatOption = dateFormatOption,
+            searchHistoryEnabled = prefs[Keys.SEARCH_HISTORY_ENABLED] ?: true,
+            recentSearches = prefs[Keys.RECENT_SEARCHES]?.split("|")?.filter { it.isNotBlank() } ?: emptyList(),
+            nightModeEnabled = prefs[Keys.NIGHT_MODE_ENABLED] ?: false,
+            controlCenterTiles = parseControlCenterTiles(prefs[Keys.CONTROL_CENTER_TILES]),
             showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true,
             hideSidebar = prefs[Keys.HIDE_SIDEBAR] ?: false,
             keepSidebarCollapsed = prefs[Keys.KEEP_SIDEBAR_COLLAPSED] ?: false,
@@ -194,6 +202,20 @@ class LauncherPreferencesRepository(private val context: Context) {
         val existingTypes = parsed.map { it.type }.toSet()
         val missing = defaultWidgetConfigs().filterNot { existingTypes.contains(it.type) }
         return (parsed + missing).ifEmpty { defaultWidgetConfigs() }
+    }
+
+    private fun parseControlCenterTiles(raw: String?): List<ControlCenterTileConfig> {
+        if (raw.isNullOrBlank()) return defaultControlCenterTiles()
+        val parsed = raw.split("|").mapNotNull { entry ->
+            val parts = entry.split(":")
+            if (parts.size != 2) return@mapNotNull null
+            val type = runCatching { ControlCenterTileType.valueOf(parts[0]) }.getOrNull() ?: return@mapNotNull null
+            val enabled = parts[1].toBooleanStrictOrNull() ?: true
+            ControlCenterTileConfig(type, enabled)
+        }
+        val existing = parsed.map { it.type }.toSet()
+        val missing = defaultControlCenterTiles().filterNot { existing.contains(it.type) }
+        return (parsed + missing).ifEmpty { defaultControlCenterTiles() }
     }
 
     private fun serializeWidgetConfigs(configs: List<WidgetConfig>): String =
@@ -369,6 +391,28 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setShowSeconds(v: Boolean) = editBool(Keys.SHOW_SECONDS, v)
     suspend fun setDateFormatOption(option: DateFormatOption) {
         context.launcherDataStore.edit { it[Keys.DATE_FORMAT_OPTION] = option.name }
+    }
+    suspend fun setSearchHistoryEnabled(v: Boolean) = editBool(Keys.SEARCH_HISTORY_ENABLED, v)
+    suspend fun addRecentSearch(query: String) {
+        val clean = query.trim()
+        if (clean.isBlank()) return
+        context.launcherDataStore.edit { prefs ->
+            if (prefs[Keys.SEARCH_HISTORY_ENABLED] == false) return@edit
+            val current = prefs[Keys.RECENT_SEARCHES]?.split("|")?.filter { it.isNotBlank() }?.toMutableList()
+                ?: mutableListOf()
+            current.removeAll { it.equals(clean, ignoreCase = true) }
+            current.add(0, clean)
+            prefs[Keys.RECENT_SEARCHES] = current.take(8).joinToString("|")
+        }
+    }
+    suspend fun clearRecentSearches() {
+        context.launcherDataStore.edit { it.remove(Keys.RECENT_SEARCHES) }
+    }
+    suspend fun setNightModeEnabled(v: Boolean) = editBool(Keys.NIGHT_MODE_ENABLED, v)
+    suspend fun updateControlCenterTiles(tiles: List<ControlCenterTileConfig>) {
+        context.launcherDataStore.edit {
+            it[Keys.CONTROL_CENTER_TILES] = tiles.joinToString("|") { t -> "${t.type.name}:${t.enabled}" }
+        }
     }
     suspend fun setShowWidgets(v: Boolean) = editBool(Keys.SHOW_WIDGETS, v)
     suspend fun setHideSidebar(v: Boolean) = editBool(Keys.HIDE_SIDEBAR, v)

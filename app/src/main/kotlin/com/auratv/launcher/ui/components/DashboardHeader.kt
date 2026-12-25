@@ -15,8 +15,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsEthernet
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
@@ -47,6 +49,8 @@ fun DashboardHeader(
     systemStatus: SystemStatus,
     themePreset: ThemePreset,
     onToggleWidgets: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenControlCenter: () -> Unit,
     onOpenWifiSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -64,11 +68,26 @@ fun DashboardHeader(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             HeaderPillButton(
+                label = "Search",
+                icon = Icons.Rounded.Search,
+                selected = false,
+                themePreset = themePreset,
+                onClick = onOpenSearch,
+            )
+
+            HeaderPillButton(
                 label = "Widgets",
                 icon = Icons.Rounded.Widgets,
                 selected = showWidgets,
                 themePreset = themePreset,
                 onClick = onToggleWidgets,
+            )
+
+            HeaderIconButton(
+                icon = Icons.Rounded.Tune,
+                contentDescription = "Halo Control Center",
+                themePreset = themePreset,
+                onClick = onOpenControlCenter,
             )
 
             HeaderIconButton(

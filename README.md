@@ -1,25 +1,78 @@
 # HaloDeck — Custom Android TV Launcher
 
-**HaloDeck** is a minimalist, glassmorphic custom launcher for Android TV built with **Jetpack Compose for TV** (`androidx.tv:tv-material`).
+**HaloDeck** is a modern, lightweight, frosted-glass custom launcher for **Android TV** and **Google TV**, built with **Kotlin** and **Jetpack Compose for TV** (`androidx.tv:tv-material`). Designed for 10-foot D-pad navigation, low-end set-top boxes, and 4K televisions alike.
 
-## Features
-- **Minimalist Home Screen**: Time-aware greeting, **Favorites** row, **Watch Next** row, **TV Channels** rows, and **Installed Apps** row.
-- **10-Foot App Drawer**: Adaptive grid with *All Apps*, *TV Apps*, *Other Apps*, and *Hidden* filters.
-- **App Management**: Long-press (or press `Menu`) on any app to open, pin/unpin to Favorites, reorder left/right, hide/unhide, view App Info, or uninstall.
-- **Ambient Themes & Custom Wallpapers**: 5 built-in animated aurora presets, custom image wallpaper picker, adjustable background blur and dimming.
-- **Top Status Bar**: Live clock (12h/24h), date, network status (Wi-Fi/Ethernet), Bluetooth indicator, weather chip, and quick System Settings access.
-- **Watch Next & Channels**: Integrates with Android TV `TvContractCompat` Watch Next and Preview Channels (with an optional preview fallback).
+---
+
+## Key Features
+
+### Glassmorphism & Theme Engine
+- **Crystal Glass**: Clean translucent frosted-glass panels (`12%` opacity, `1.dp` illuminated border, adaptive tinting for bright/dark wallpapers, zero heavy bevels or drop-shadow artifacts).
+- **Liquid Glass**: Optional Android 13+ AGSL `RuntimeShader` optical edge curvature & specular highlights with **Lite**, **Balanced**, and **Ultra** quality presets (and lightweight gradient fallback on Android < 13).
+- **Additional Presets**: `Glass`, `AMOLED Black`, `Minimal`, `Dark Slate`, `Light Frost`, and `Dynamic Color` (Material You on Android 12+).
+- **9 Built-in 16:9 Wallpapers**:
+  - **Dark**: *Midnight Lake*, *Obsidian Waves*, *Aurora Night*, *Deep Ocean*
+  - **Bright**: *Ocean Reef*, *Tropical Escape*, *Pastel Sunrise*, *Emerald Hills*, *Liquid Sky*
+  - Plus local static image & looping video wallpapers, full-screen preview, and automatic theme/day-night switching.
+
+### Bento Dashboard & Widgets
+- **Now Playing**: `MediaSessionManager` integration (`HaloMediaListenerService`) with album art, track/artist/album, and Play/Pause/Next/Prev controls (with `AudioManager` media key fallback).
+- **Current Weather & 5-Day Forecast**: Powered by [Open-Meteo](https://open-meteo.com/) (no API key required) with city geocoding search, sunrise/sunset, humidity, wind, pressure, UV index, and offline caching.
+- **Widget Manager**: Enable, disable, resize (`Compact`, `Standard`, `Wide`), and reorder widgets (including Clock, System Info, Network, and Storage).
+
+### Halo Spotlight (Universal Search)
+- Instant local search across **Applications** (TV & sideloaded), **Settings**, **Widgets**, **Wallpapers**, and **Local Media**.
+- Supports partial matching, keyword aliases, and **Levenshtein fuzzy matching** for typos (e.g., `netflx` → *Netflix*).
+- Supports TV remote **Search** key shortcut, Android Speech Recognition voice search, and local recent search history.
+
+### Halo Control Center
+- Right-side frosted glass quick-settings drawer (`92%` opaque with background dim).
+- **Direct Controls**: Media Volume, Media Playback, Night Mode, Theme Switcher, Wallpaper Switcher, Navigation Speed, Performance Mode, Sleep Timer (`15`–`120` min standby screen), and Internet Speed Test.
+- **System Shortcuts**: Clearly labeled shortcuts to Android Wi-Fi, Bluetooth, Display, Sound, and System Settings.
+- Customizable and reorderable tiles.
+
+### Built-in Internet Speed Test
+- Asynchronous network measurement via Cloudflare Speed Test endpoints (`speed.cloudflare.com`).
+- Measures real **Download (Mbps)**, **Upload (Mbps)**, **Latency (ms)**, and **Jitter (ms)** with immediate cancellation, **Lightweight (~7 MB)** vs **Standard (~28 MB)** modes, and local test history.
+
+### Automatic SNTP Date & Time Sync
+- Queries `time.google.com`, `time.cloudflare.com`, and `pool.ntp.org` over UDP port 123 to calculate and cache a network time offset when a TV/STB lacks a battery-backed RTC.
+- Supports automatic or manual IANA time zones (including `Asia/Kolkata`), 12h/24h formats, seconds display, and custom date formats without recomposing the app grid.
+
+### Navigation & Performance
+- **Navigation Performance Modes**: `Instant` (`0ms`), `Smooth` (default, `110ms` / `1.025x` GPU scale), and `Cinematic`.
+- Floating overlay **Sidebar** (*Home*, *All Apps*, *Favorites*, *Widgets*, *Appearance*, *Settings*) that expands smoothly on focus without shifting the app grid.
+- Native full-width **TV Banners** preserved by default (`Original Banners` vs `Glass Cards` toggle).
+
+---
 
 ## Build & Install (Lightweight CLI Setup)
-Requires **JDK 17** and Android SDK Platform 36 (no Android Studio needed):
+
+Requires **JDK 17** and Android SDK Platform 36 (no Android Studio required):
 
 ```powershell
 .\gradlew.bat assembleDebug
 ```
 
-Sideload to your Android TV via `adb`:
+Run unit tests:
+
+```powershell
+.\gradlew.bat testDebugUnitTest
+```
+
+Sideload onto your Android TV / STB via `adb`:
 
 ```powershell
 adb connect <YOUR_TV_IP>:5555
 adb install -r app\build\outputs\apk\debug\app-debug.apk
 ```
+
+Press **Home** on your TV remote or open **Appearance → Set HaloDeck as Default Home** to set HaloDeck as your default launcher.
+
+---
+
+## Permissions & Platform Notes
+- `QUERY_ALL_PACKAGES`: Required on Android 11+ to discover installed TV and sideloaded applications.
+- `BIND_NOTIFICATION_LISTENER_SERVICE`: Optional user opt-in in Android **Notification Access** to read third-party `MediaSession` metadata/artwork.
+- `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `INTERNET`: Used for connectivity status, Open-Meteo weather, SNTP time sync, and Cloudflare speed tests.
+- **Sleep Timer**: Non-system launchers cannot hardware-power-off a TV without `DEVICE_POWER`; HaloDeck dims the screen into a wake-on-keypress standby overlay.

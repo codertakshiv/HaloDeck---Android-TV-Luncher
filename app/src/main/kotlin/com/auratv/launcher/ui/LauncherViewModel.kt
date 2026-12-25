@@ -1,7 +1,10 @@
 package com.auratv.launcher.ui
 
 import android.app.Application
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
+import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -9,6 +12,7 @@ import com.auratv.launcher.data.AppInfo
 import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppRepository
 import com.auratv.launcher.data.AutoWallpaperMode
+import com.auratv.launcher.data.ControlCenterTileType
 import com.auratv.launcher.data.DashboardWidgetType
 import com.auratv.launcher.data.DateFormatOption
 import com.auratv.launcher.data.GeoLocationResult
@@ -19,6 +23,14 @@ import com.auratv.launcher.data.MediaPlaybackState
 import com.auratv.launcher.data.MediaSessionRepository
 import com.auratv.launcher.data.NavigationPerformanceMode
 import com.auratv.launcher.data.PerformancePreset
+import com.auratv.launcher.data.SpeedTestPhase
+import com.auratv.launcher.data.SpeedTestProgress
+import com.auratv.launcher.data.SpeedTestRecord
+import com.auratv.launcher.data.SpeedTestRepository
+import com.auratv.launcher.data.SpotlightAction
+import com.auratv.launcher.data.SpotlightCategory
+import com.auratv.launcher.data.SpotlightItem
+import com.auratv.launcher.data.SpotlightSearchEngine
 import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.SystemStatusRepository
 import com.auratv.launcher.data.ThemePreset
@@ -34,6 +46,7 @@ import com.auratv.launcher.data.WeatherInfo
 import com.auratv.launcher.data.WeatherRepository
 import com.auratv.launcher.data.WidgetSize
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -86,6 +99,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val weatherRepo = WeatherRepository(application)
     private val mediaRepo = MediaSessionRepository(application)
     private val timeSyncRepo = TimeSyncRepository(application)
+    private val spotlightEngine = SpotlightSearchEngine()
+    private val speedTestRepo = SpeedTestRepository(application)
+    private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+
+    // Feature Overlays & States
+    val isSpotlightOpen = MutableStateFlow(false)
+    val spotlightQuery = MutableStateFlow("")
+    private val spotlightIndex = MutableStateFlow<List<SpotlightItem>>(emptyList())
+    val spotlightResults = MutableStateFlow<Map<SpotlightCategory, List<SpotlightItem>>>(emptyMap())
+
+    val isControlCenterOpen = MutableStateFlow(false)
+    val volumePercent = MutableStateFlow(readVolumePercent())
+    val sleepTimerMinutesRemaining = MutableStateFlow<Int?>(null)
+    val isStandbyActive = MutableStateFlow(false)
+    private var sleepTimerJob: Job? = null
+
+    val isSpeedTestOpen = MutableStateFlow(false)
+    val speedTestProgress = MutableStateFlow(SpeedTestProgress())
+    val speedTestHistory = MutableStateFlow(speedTestRepo.loadHistory())
+    val lightweightSpeedTest = MutableStateFlow(true)
+    private var speedTestJob: Job? = null
 
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
@@ -133,6 +167,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val apps = appRepo.loadInstalledApps()
             val defaults = apps.filter { it.isTvApp }.take(10).ifEmpty { apps.take(10) }.map { it.packageName }
             prefsRepo.setInitialPinnedIfEmpty(defaults)
+        }
+        viewModelScope.launch {
+            combine(appRepo.observeInstalledApps(), prefsRepo.preferences) { apps, prefs ->
+                apps to prefs.widgetConfigs
+            }.collect { (apps, widgets) ->
+                spotlightIndex.value = spotlightEngine.buildIndex(getApplication(), apps, widgets)
+            }
         }
         viewModelScope.launch {
             prefsRepo.preferences
@@ -414,6 +455,207 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setShowWatchNext(v: Boolean) = viewModelScope.launch { prefsRepo.setShowWatchNext(v) }
     fun setShowDemoChannels(v: Boolean) = viewModelScope.launch { prefsRepo.setShowDemoChannels(v) }
 
+    // Spotlight Search
+    fun openSpotlight() {
+        isControlCenterOpen.value = false
+        isSpeedTestOpen.value = false
+        isSpotlightOpen.value = true
+    }
+
+    fun closeSpotlight() {
+        isSpotlightOpen.value = false
+    }
+
+    fun onSpotlightQueryChange(q: String) {
+        spotlightQuery.value = q
+        spotlightResults.value = spotlightEngine.search(q, spotlightIndex.value)
+    }
+
+    fun executeSpotlightItem(item: SpotlightItem) {
+        val q = spotlightQuery.value.trim()
+        if (q.isNotBlank()) {
+            viewModelScope.launch { prefsRepo.addRecentSearch(q) }
+        }
+        isSpotlightOpen.value = false
+        when (val act = item.action) {
+            is SpotlightAction.LaunchApp -> launchApp(act.packageName)
+            is SpotlightAction.OpenTab -> runCatching { selectTab(LauncherTab.valueOf(act.tabName)) }
+            is SpotlightAction.PreviewWallpaper -> {
+                selectTab(LauncherTab.CUSTOMIZE)
+                previewWallpaper(act.wallpaperId)
+            }
+            SpotlightAction.OpenWifiSettings -> openWifiSettings()
+            SpotlightAction.OpenBluetoothSettings -> openBluetoothSettings()
+            SpotlightAction.OpenDisplaySettings -> openDisplaySettings()
+            SpotlightAction.OpenSoundSettings -> openSoundSettings()
+            SpotlightAction.OpenDateSettings -> openSystemDateSettings()
+            SpotlightAction.OpenSystemSettings -> openSystemSettings()
+            SpotlightAction.OpenControlCenter -> openControlCenter()
+            SpotlightAction.OpenSpeedTest -> openSpeedTest()
+            is SpotlightAction.OpenMediaUri -> {
+                runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(act.uri)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    getApplication<Application>().startActivity(intent)
+                }
+            }
+        }
+    }
+
+    fun clearRecentSearches() = viewModelScope.launch { prefsRepo.clearRecentSearches() }
+    fun toggleSearchHistoryEnabled() = viewModelScope.launch {
+        prefsRepo.setSearchHistoryEnabled(!latestPrefs.value.searchHistoryEnabled)
+    }
+
+    // Halo Control Center
+    fun openControlCenter() {
+        isSpotlightOpen.value = false
+        volumePercent.value = readVolumePercent()
+        isControlCenterOpen.value = true
+    }
+
+    fun closeControlCenter() {
+        isControlCenterOpen.value = false
+    }
+
+    private fun readVolumePercent(): Int {
+        val am = audioManager ?: return 50
+        val cur = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        return ((cur.toFloat() / max.toFloat()) * 100f).toInt().coerceIn(0, 100)
+    }
+
+    fun adjustVolume(delta: Int) {
+        val am = audioManager ?: return
+        val dir = if (delta >= 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER
+        am.adjustStreamVolume(AudioManager.STREAM_MUSIC, dir, 0)
+        volumePercent.value = readVolumePercent()
+    }
+
+    fun toggleNightMode() = viewModelScope.launch {
+        prefsRepo.setNightModeEnabled(!latestPrefs.value.nightModeEnabled)
+    }
+
+    fun cycleTheme() {
+        val list = ThemePresets.all
+        val idx = list.indexOfFirst { it.id == latestPrefs.value.themePresetId }
+        val next = list[(idx + 1) % list.size]
+        selectThemePreset(next.id)
+    }
+
+    fun cycleWallpaper() {
+        val list = WallpaperCatalog.all
+        val idx = list.indexOfFirst { it.info.id == latestPrefs.value.selectedBuiltInWallpaperId }
+        val next = list[(idx + 1) % list.size]
+        setBuiltInWallpaper(next.info.id)
+    }
+
+    fun cycleNavQuality() {
+        val list = NavigationPerformanceMode.entries
+        val idx = list.indexOf(latestPrefs.value.navigationPerformanceMode)
+        setNavigationPerformanceMode(list[(idx + 1) % list.size])
+    }
+
+    fun togglePerformanceMode() {
+        setPerformanceMode(!latestPrefs.value.performanceMode)
+    }
+
+    fun cycleSleepTimer() {
+        val durations = listOf<Int?>(null, 15, 30, 45, 60, 120)
+        val cur = sleepTimerMinutesRemaining.value
+        val next = when {
+            cur == null -> 15
+            cur <= 15 -> 30
+            cur <= 30 -> 45
+            cur <= 45 -> 60
+            cur <= 60 -> 120
+            else -> null
+        }
+        sleepTimerJob?.cancel()
+        sleepTimerMinutesRemaining.value = next
+        if (next != null) {
+            sleepTimerJob = viewModelScope.launch {
+                var rem = next
+                while (rem > 0) {
+                    delay(60_000L)
+                    rem--
+                    sleepTimerMinutesRemaining.value = if (rem > 0) rem else null
+                }
+                isStandbyActive.value = true
+                isControlCenterOpen.value = false
+            }
+        }
+    }
+
+    fun dismissStandby() {
+        isStandbyActive.value = false
+    }
+
+    fun toggleControlCenterTile(type: ControlCenterTileType) {
+        val updated = latestPrefs.value.controlCenterTiles.map {
+            if (it.type == type) it.copy(enabled = !it.enabled) else it
+        }
+        viewModelScope.launch { prefsRepo.updateControlCenterTiles(updated) }
+    }
+
+    fun moveControlCenterTile(type: ControlCenterTileType, delta: Int) {
+        val list = latestPrefs.value.controlCenterTiles.toMutableList()
+        val idx = list.indexOfFirst { it.type == type }
+        if (idx == -1) return
+        val newIdx = (idx + delta).coerceIn(0, list.lastIndex)
+        if (newIdx != idx) {
+            val item = list.removeAt(idx)
+            list.add(newIdx, item)
+            viewModelScope.launch { prefsRepo.updateControlCenterTiles(list) }
+        }
+    }
+
+    // Internet Speed Test
+    fun openSpeedTest() {
+        isControlCenterOpen.value = false
+        isSpotlightOpen.value = false
+        speedTestHistory.value = speedTestRepo.loadHistory()
+        isSpeedTestOpen.value = true
+    }
+
+    fun closeSpeedTest() {
+        cancelSpeedTest()
+        isSpeedTestOpen.value = false
+    }
+
+    fun toggleLightweightSpeedTest() {
+        lightweightSpeedTest.value = !lightweightSpeedTest.value
+    }
+
+    fun startSpeedTest() {
+        if (speedTestJob?.isActive == true) return
+        speedTestJob = viewModelScope.launch {
+            speedTestRepo.runSpeedTest(lightweightSpeedTest.value).collect { prog ->
+                speedTestProgress.value = prog
+                if (prog.phase == SpeedTestPhase.COMPLETED) {
+                    speedTestHistory.value = speedTestRepo.loadHistory()
+                }
+            }
+        }
+    }
+
+    fun cancelSpeedTest() {
+        speedTestJob?.cancel()
+        speedTestJob = null
+        if (speedTestProgress.value.phase == SpeedTestPhase.LATENCY ||
+            speedTestProgress.value.phase == SpeedTestPhase.DOWNLOAD ||
+            speedTestProgress.value.phase == SpeedTestPhase.UPLOAD
+        ) {
+            speedTestProgress.value = speedTestProgress.value.copy(phase = SpeedTestPhase.CANCELLED)
+        }
+    }
+
+    fun clearSpeedTestHistory() {
+        speedTestRepo.clearHistory()
+        speedTestHistory.value = emptyList()
+    }
+
     fun openSystemSettings() {
         runCatching {
             getApplication<Application>().startActivity(
@@ -426,6 +668,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         runCatching {
             getApplication<Application>().startActivity(
                 Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun openBluetoothSettings() {
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun openDisplaySettings() {
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent(Settings.ACTION_DISPLAY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+
+    fun openSoundSettings() {
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
         }
     }

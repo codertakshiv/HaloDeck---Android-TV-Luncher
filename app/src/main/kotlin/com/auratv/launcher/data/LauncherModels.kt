@@ -155,6 +155,32 @@ enum class AutoWallpaperMode(val label: String) {
     DAY_NIGHT("Day / Night Schedule"),
 }
 
+enum class ControlCenterTileType(val title: String, val isSystemShortcut: Boolean) {
+    WIFI("Wi-Fi", true),
+    BLUETOOTH("Bluetooth", true),
+    VOLUME("Media Volume", false),
+    MEDIA_PLAYBACK("Now Playing", false),
+    NIGHT_MODE("Night Mode", false),
+    THEME("Theme Preset", false),
+    WALLPAPER("Wallpaper", false),
+    ANIMATION_QUALITY("Nav Speed", false),
+    PERFORMANCE_MODE("Perf Mode", false),
+    SLEEP_TIMER("Sleep Timer", false),
+    SPEED_TEST("Speed Test", false),
+    DISPLAY("Display", true),
+    SOUND("Sound", true),
+    SYSTEM_SETTINGS("All Settings", true),
+}
+
+@Immutable
+data class ControlCenterTileConfig(
+    val type: ControlCenterTileType,
+    val enabled: Boolean = true,
+)
+
+fun defaultControlCenterTiles(): List<ControlCenterTileConfig> =
+    ControlCenterTileType.entries.map { ControlCenterTileConfig(it, enabled = true) }
+
 enum class DateFormatOption(val label: String, val pattern: String) {
     FULL_DAY_MONTH_YEAR("9 October 2026", "d MMMM yyyy"),
     SHORT_MONTH_DAY("Fri, Oct 9", "EEE, MMM d"),
@@ -271,6 +297,10 @@ data class LauncherPreferences(
     val showClock: Boolean = true,
     val showSeconds: Boolean = false,
     val dateFormatOption: DateFormatOption = DateFormatOption.FULL_DAY_MONTH_YEAR,
+    val searchHistoryEnabled: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
+    val nightModeEnabled: Boolean = false,
+    val controlCenterTiles: List<ControlCenterTileConfig> = defaultControlCenterTiles(),
     val showWidgets: Boolean = true,
     val hideSidebar: Boolean = false,
     val keepSidebarCollapsed: Boolean = false,
