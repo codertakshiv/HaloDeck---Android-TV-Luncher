@@ -149,20 +149,10 @@ fun AppCard(
                     isFocused = it.isFocused
                     if (it.isFocused) onFocused()
                 }
-                .focusable()
                 .onKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyUp) {
-                        when (event.key) {
-                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
-                                onClick()
-                                true
-                            }
-                            Key.Menu -> {
-                                onLongClick()
-                                true
-                            }
-                            else -> false
-                        }
+                    if (event.type == KeyEventType.KeyUp && event.key == Key.Menu) {
+                        onLongClick()
+                        true
                     } else {
                         false
                     }

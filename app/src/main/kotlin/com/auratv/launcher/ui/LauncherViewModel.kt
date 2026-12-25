@@ -60,6 +60,7 @@ import com.auratv.launcher.ui.connect.HaloConnectUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,7 +157,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var connectPort: Int = 8765
     val haloConnectState = MutableStateFlow(HaloConnectUiState())
     val pendingPairingRequest = MutableStateFlow<PairingRequest?>(null)
-    private val _remoteKeyEvents = MutableSharedFlow<Int>(extraBufferCapacity = 32)
+    private val _remoteKeyEvents = MutableSharedFlow<Int>(
+        extraBufferCapacity = 8,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
     val remoteKeyEvents: SharedFlow<Int> = _remoteKeyEvents.asSharedFlow()
 
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
@@ -194,24 +198,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefsRepo.preferences.map { it.haloConnectEnabled }.distinctUntilChanged().collect { enabled ->
                 if (enabled) startHaloConnectServer() else stopHaloConnectServer()
-            }
-        }
-        viewModelScope.launch {
-            uiState.collect {
-                connectServer?.broadcastState()
-            }
-        }
-        // Inactivity monitor for Halo Ambient Mode (only active while HaloDeck is foregrounded)
-        viewModelScope.launch {
-            while (true) {
-                delay(15_000L)
-                val timeoutMin = latestPrefs.value.ambientTimeoutMinutes
-                if (isForegroundResumed && timeoutMin > 0 && !isAmbientModeOpen.value) {
-                    val idleMs = System.currentTimeMillis() - lastInteractionMs.value
-                    if (idleMs >= timeoutMin * 60_000L) {
-                        openAmbientMode()
-                    }
-                }
             }
         }
         // Periodic 6-hour SNTP sync (runs immediately on start too)
@@ -345,6 +331,27 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LauncherUiState(),
     )
+
+    init {
+        viewModelScope.launch {
+            uiState.collect {
+                connectServer?.broadcastState()
+            }
+        }
+        // Inactivity monitor for Halo Ambient Mode (only active while HaloDeck is foregrounded)
+        viewModelScope.launch {
+            while (true) {
+                delay(15_000L)
+                val timeoutMin = latestPrefs.value.ambientTimeoutMinutes
+                if (isForegroundResumed && timeoutMin > 0 && !isAmbientModeOpen.value) {
+                    val idleMs = System.currentTimeMillis() - lastInteractionMs.value
+                    if (idleMs >= timeoutMin * 60_000L) {
+                        openAmbientMode()
+                    }
+                }
+            }
+        }
+    }
 
     fun refreshChannels() {
         viewModelScope.launch {

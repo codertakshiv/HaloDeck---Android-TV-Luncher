@@ -89,6 +89,10 @@ class MainActivity : ComponentActivity() {
             val favGridState = rememberLazyGridState()
             var isSidebarExpanded by remember { mutableStateOf(false) }
             val contentFocusRequester = remember { FocusRequester() }
+            val railFocusRequester = remember { FocusRequester() }
+            var appsLastFocused by remember { mutableStateOf<String?>(null) }
+            var favLastFocused by remember { mutableStateOf<String?>(null) }
+            var focusRestoreTrigger by remember { mutableStateOf(0) }
 
             val spotlightOpen by viewModel.isSpotlightOpen.collectAsStateWithLifecycle()
             val spotlightQuery by viewModel.spotlightQuery.collectAsStateWithLifecycle()
@@ -110,6 +114,16 @@ class MainActivity : ComponentActivity() {
             val clockStatus by viewModel.clockStatus.collectAsStateWithLifecycle()
             val haloConnectState by viewModel.haloConnectState.collectAsStateWithLifecycle()
             val pendingPairing by viewModel.pendingPairingRequest.collectAsStateWithLifecycle()
+
+            val anyOverlayOpen = spotlightOpen || controlCenterOpen || speedTestOpen ||
+                deviceHealthOpen || ambientModeOpen || uiState.selectedAppForMenu != null
+            var wasOverlayOpen by remember { mutableStateOf(false) }
+            LaunchedEffect(anyOverlayOpen) {
+                if (wasOverlayOpen && !anyOverlayOpen) {
+                    focusRestoreTrigger++
+                }
+                wasOverlayOpen = anyOverlayOpen
+            }
 
             LaunchedEffect(Unit) {
                 viewModel.remoteKeyEvents.collect { keyCode ->
@@ -268,22 +282,32 @@ class MainActivity : ComponentActivity() {
                                         onMediaNext = viewModel::mediaNext,
                                         onMediaPrevious = viewModel::mediaPrevious,
                                         onOpenMediaAccess = viewModel::openMediaAccessSettings,
+                                        onMoveLeftToSidebar = { runCatching { railFocusRequester.requestFocus() } },
+                                        focusRestoreTrigger = focusRestoreTrigger,
                                     )
 
                                     LauncherTab.APPS -> AppDrawerScreen(
                                         uiState = uiState,
                                         favoritesOnly = false,
                                         gridState = appsGridState,
+                                        lastFocusedPackage = appsLastFocused,
+                                        onAppFocused = { appsLastFocused = it },
                                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                                         onOpenAppMenu = viewModel::openAppMenu,
+                                        onMoveLeftToSidebar = { runCatching { railFocusRequester.requestFocus() } },
+                                        focusRestoreTrigger = focusRestoreTrigger,
                                     )
 
                                     LauncherTab.FAVORITES -> AppDrawerScreen(
                                         uiState = uiState,
                                         favoritesOnly = true,
                                         gridState = favGridState,
+                                        lastFocusedPackage = favLastFocused,
+                                        onAppFocused = { favLastFocused = it },
                                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                                         onOpenAppMenu = viewModel::openAppMenu,
+                                        onMoveLeftToSidebar = { runCatching { railFocusRequester.requestFocus() } },
+                                        focusRestoreTrigger = focusRestoreTrigger,
                                     )
 
                                     LauncherTab.WIDGETS -> WidgetManagerScreen(
@@ -334,7 +358,13 @@ class MainActivity : ComponentActivity() {
                                 onSelectTab = viewModel::selectTab,
                                 onOpenSystemSettings = viewModel::openSystemSettings,
                                 onExpandedChanged = { isSidebarExpanded = it },
-                                onMoveRightToContent = { runCatching { contentFocusRequester.requestFocus() } },
+                                onMoveRightToContent = {
+                                    when (uiState.activeTab) {
+                                        LauncherTab.HOME, LauncherTab.APPS, LauncherTab.FAVORITES -> focusRestoreTrigger++
+                                        else -> runCatching { contentFocusRequester.requestFocus() }
+                                    }
+                                },
+                                railFocusRequester = railFocusRequester,
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
                                     .zIndex(20f)

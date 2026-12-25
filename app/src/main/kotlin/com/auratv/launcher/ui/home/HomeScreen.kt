@@ -8,7 +8,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,6 +16,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.unit.dp
 import com.auratv.launcher.data.AppInfo
 import com.auratv.launcher.ui.LauncherUiState
@@ -33,6 +38,8 @@ fun HomeScreen(
     onMediaNext: () -> Unit,
     onMediaPrevious: () -> Unit,
     onOpenMediaAccess: () -> Unit,
+    onMoveLeftToSidebar: () -> Unit = {},
+    focusRestoreTrigger: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val theme = uiState.activeTheme
@@ -48,9 +55,11 @@ fun HomeScreen(
         homeApps.associate { it.packageName to FocusRequester() }
     }
 
-    // Restore focus only once when HomeScreen enters composition
-    LaunchedEffect(Unit) {
-        val pkg = uiState.lastFocusedPackage ?: homeApps.firstOrNull()?.packageName ?: return@LaunchedEffect
+    // Restore focus when HomeScreen enters composition or when an overlay/sidebar returns focus
+    LaunchedEffect(focusRestoreTrigger) {
+        val pkg = uiState.lastFocusedPackage?.takeIf { focusRequesters.containsKey(it) }
+            ?: homeApps.firstOrNull()?.packageName
+            ?: return@LaunchedEffect
         focusRequesters[pkg]?.let { req ->
             runCatching { req.requestFocus() }
         }
@@ -87,10 +96,35 @@ fun HomeScreen(
             }
         }
 
-        items(
+        itemsIndexed(
             items = homeApps,
-            key = { "dash_${it.packageName}" },
-        ) { app ->
+            key = { _, it -> "dash_${it.packageName}" },
+        ) { index, app ->
+            val cardModifier = (focusRequesters[app.packageName]?.let { Modifier.focusRequester(it) } ?: Modifier)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown) {
+                        when {
+                            event.key == Key.DirectionLeft && index % cols == 0 -> {
+                                onMoveLeftToSidebar()
+                                true
+                            }
+                            event.key == Key.DirectionDown &&
+                                index + cols >= homeApps.size &&
+                                (index / cols) < ((homeApps.size - 1) / cols) -> {
+                                val lastPkg = homeApps.lastOrNull()?.packageName
+                                if (lastPkg != null) {
+                                    runCatching { focusRequesters[lastPkg]?.requestFocus() }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            else -> false
+                        }
+                    } else {
+                        false
+                    }
+                }
             AppCard(
                 app = app,
                 isPinned = pinnedSet.contains(app.packageName),
@@ -100,7 +134,7 @@ fun HomeScreen(
                 onFocused = { onAppFocused(app.packageName) },
                 onClick = { onLaunchApp(app) },
                 onLongClick = { onOpenAppMenu(app) },
-                modifier = focusRequesters[app.packageName]?.let { Modifier.focusRequester(it) } ?: Modifier,
+                modifier = cardModifier,
             )
         }
     }

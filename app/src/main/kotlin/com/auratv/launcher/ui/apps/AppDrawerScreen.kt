@@ -13,17 +13,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -49,8 +57,12 @@ fun AppDrawerScreen(
     uiState: LauncherUiState,
     favoritesOnly: Boolean = false,
     gridState: LazyGridState = rememberLazyGridState(),
+    lastFocusedPackage: String? = null,
+    onAppFocused: (String) -> Unit = {},
     onLaunchApp: (AppInfo) -> Unit,
     onOpenAppMenu: (AppInfo) -> Unit,
+    onMoveLeftToSidebar: () -> Unit = {},
+    focusRestoreTrigger: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by remember { mutableStateOf(AppFilter.ALL) }
@@ -68,6 +80,19 @@ fun AppDrawerScreen(
                 AppFilter.OTHER -> uiState.visibleApps.filter { !it.isTvApp }
                 AppFilter.HIDDEN -> uiState.hiddenApps
             }
+        }
+    }
+
+    val focusRequesters = remember(filteredApps) {
+        filteredApps.associate { it.packageName to FocusRequester() }
+    }
+
+    LaunchedEffect(focusRestoreTrigger) {
+        val pkg = lastFocusedPackage?.takeIf { focusRequesters.containsKey(it) }
+            ?: filteredApps.firstOrNull()?.packageName
+            ?: return@LaunchedEffect
+        focusRequesters[pkg]?.let { req ->
+            runCatching { req.requestFocus() }
         }
     }
 
@@ -149,15 +174,42 @@ fun AppDrawerScreen(
                 horizontalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
                 verticalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
             ) {
-                items(filteredApps, key = { "drawer_${it.packageName}" }) { app ->
+                itemsIndexed(filteredApps, key = { _, it -> "drawer_${it.packageName}" }) { index, app ->
+                    val cardModifier = (focusRequesters[app.packageName]?.let { Modifier.focusRequester(it) } ?: Modifier)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown) {
+                                when {
+                                    event.key == Key.DirectionLeft && index % cols == 0 -> {
+                                        onMoveLeftToSidebar()
+                                        true
+                                    }
+                                    event.key == Key.DirectionDown &&
+                                        index + cols >= filteredApps.size &&
+                                        (index / cols) < ((filteredApps.size - 1) / cols) -> {
+                                        val lastPkg = filteredApps.lastOrNull()?.packageName
+                                        if (lastPkg != null) {
+                                            runCatching { focusRequesters[lastPkg]?.requestFocus() }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    else -> false
+                                }
+                            } else {
+                                false
+                            }
+                        }
                     AppCard(
                         app = app,
                         isPinned = pinnedSet.contains(app.packageName),
                         themePreset = uiState.activeTheme,
                         preferences = prefs,
                         isBrightWallpaper = uiState.isBrightWallpaper,
+                        onFocused = { onAppFocused(app.packageName) },
                         onClick = { onLaunchApp(app) },
                         onLongClick = { onOpenAppMenu(app) },
+                        modifier = cardModifier,
                     )
                 }
             }
