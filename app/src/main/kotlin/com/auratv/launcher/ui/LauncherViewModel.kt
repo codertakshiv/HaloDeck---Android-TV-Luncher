@@ -3,6 +3,7 @@ package com.auratv.launcher.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -25,6 +26,7 @@ import com.auratv.launcher.data.DashboardWidgetType
 import com.auratv.launcher.data.DateFormatOption
 import com.auratv.launcher.data.DeviceHealthRepository
 import com.auratv.launcher.data.DeviceHealthSnapshot
+import com.auratv.launcher.data.FeatureDiagnostics
 import com.auratv.launcher.data.GeoLocationResult
 import com.auratv.launcher.data.LauncherPreferences
 import com.auratv.launcher.data.LauncherPreferencesRepository
@@ -72,6 +74,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -130,6 +133,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val isSpotlightOpen = MutableStateFlow(false)
     val spotlightQuery = MutableStateFlow("")
     private val spotlightIndex = MutableStateFlow<List<SpotlightItem>>(emptyList())
+    private var spotlightIndexDirty = true
     val spotlightResults = MutableStateFlow<Map<SpotlightCategory, List<SpotlightItem>>>(emptyMap())
 
     val isControlCenterOpen = MutableStateFlow(false)
@@ -189,24 +193,62 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             initialValue = statusRepo.readCurrentStatus(LauncherPreferences(), timeSyncRepo),
         )
 
+    // Isolated media playback StateFlow: active only when Media widget, Control Center, or Ambient Mode is active
+    private val mediaPlaybackFlow: StateFlow<MediaPlaybackState> = combine(
+        prefsRepo.preferences.map { p ->
+            p.showWidgets && p.widgetConfigs.any { it.enabled && it.type == DashboardWidgetType.MUSIC }
+        }.distinctUntilChanged(),
+        isControlCenterOpen,
+        isAmbientModeOpen,
+    ) { widgetActive, ccOpen, ambientOpen ->
+        widgetActive || ccOpen || ambientOpen
+    }.distinctUntilChanged()
+        .flatMapLatest { active ->
+            if (active) {
+                FeatureDiagnostics.markActive("MediaSession")
+                mediaRepo.observePlayback()
+            } else {
+                FeatureDiagnostics.markReleased("MediaSession")
+                flowOf(MediaPlaybackState())
+            }
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = MediaPlaybackState(),
+        )
+
     init {
-        refreshChannels()
+        FeatureDiagnostics.enabled = (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         timeSyncRepo.registerListeners { syncTimeNow() }
         viewModelScope.launch {
             prefsRepo.preferences.collect { latestPrefs.value = it }
+        }
+        viewModelScope.launch {
+            prefsRepo.preferences.map { it.showWatchNext }.distinctUntilChanged().collect { enabled ->
+                if (enabled) {
+                    FeatureDiagnostics.markActive("TvChannels")
+                    refreshChannels()
+                } else {
+                    FeatureDiagnostics.markReleased("TvChannels")
+                }
+            }
         }
         viewModelScope.launch {
             prefsRepo.preferences.map { it.haloConnectEnabled }.distinctUntilChanged().collect { enabled ->
                 if (enabled) startHaloConnectServer() else stopHaloConnectServer()
             }
         }
-        // Periodic 6-hour SNTP sync (runs immediately on start too)
+        // Periodic 6-hour SNTP sync; weather only fetches when a weather consumer is active
         viewModelScope.launch {
             while (true) {
                 val p = prefsRepo.preferences.first()
                 timeSyncRepo.syncNow(p.autoTimeSync)
-                val baseDate = timeSyncRepo.getCorrectedLocalDate(p)
-                weatherFlow.value = weatherRepo.fetchLiveWeather(p.weatherLocationName, p.weatherLat, p.weatherLon, baseDate)
+                if (hasActiveWeatherConsumer(p)) {
+                    val baseDate = timeSyncRepo.getCorrectedLocalDate(p)
+                    weatherFlow.value = weatherRepo.fetchLiveWeather(p.weatherLocationName, p.weatherLat, p.weatherLon, baseDate)
+                    FeatureDiagnostics.markActive("Weather")
+                }
                 delay(6 * 3_600_000L)
             }
         }
@@ -215,22 +257,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val defaults = apps.filter { it.isTvApp }.take(10).ifEmpty { apps.take(10) }.map { it.packageName }
             prefsRepo.setInitialPinnedIfEmpty(defaults)
         }
+        // Mark Spotlight index dirty when apps/widgets change; rebuild lazily on openSpotlight()
         viewModelScope.launch {
-            combine(appRepo.observeInstalledApps(), prefsRepo.preferences) { apps, prefs ->
-                apps to prefs.widgetConfigs
-            }.collect { (apps, widgets) ->
-                spotlightIndex.value = spotlightEngine.buildIndex(getApplication(), apps, widgets)
+            combine(appRepo.observeInstalledApps(), prefsRepo.preferences.map { it.widgetConfigs }.distinctUntilChanged()) { _, _ ->
+                Unit
+            }.collect {
+                spotlightIndexDirty = true
+                if (isSpotlightOpen.value) {
+                    rebuildSpotlightIndex()
+                }
             }
         }
+        // Fetch weather on location change or when a weather widget becomes enabled (skip duplicate initial emission)
         viewModelScope.launch {
             prefsRepo.preferences
-                .map { Triple(it.weatherLocationName, it.weatherLat, it.weatherLon) }
+                .map { p ->
+                    val enabled = hasActiveWeatherConsumer(p)
+                    Quad(enabled, p.weatherLocationName, p.weatherLat, p.weatherLon)
+                }
                 .distinctUntilChanged()
-                .collect { (name, lat, lon) ->
-                    val baseDate = timeSyncRepo.getCorrectedLocalDate(latestPrefs.value)
-                    weatherFlow.value = weatherRepo.fetchLiveWeather(name, lat, lon, baseDate)
+                .collect { (enabled, name, lat, lon) ->
+                    if (enabled) {
+                        FeatureDiagnostics.markActive("Weather")
+                        val baseDate = timeSyncRepo.getCorrectedLocalDate(latestPrefs.value)
+                        weatherFlow.value = weatherRepo.fetchLiveWeather(name, lat, lon, baseDate)
+                    } else {
+                        FeatureDiagnostics.markReleased("Weather")
+                    }
                 }
         }
+    }
+
+    private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
+    private fun hasActiveWeatherConsumer(p: LauncherPreferences): Boolean {
+        val widgetEnabled = p.showWidgets && p.widgetConfigs.any {
+            it.enabled && (it.type == DashboardWidgetType.WEATHER || it.type == DashboardWidgetType.FORECAST)
+        }
+        return widgetEnabled || isAmbientModeOpen.value
     }
 
     override fun onCleared() {
@@ -248,7 +312,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         realWatchNext,
         realChannels,
         weatherFlow,
-        mediaRepo.observePlayback(),
+        mediaPlaybackFlow,
         citySearchResults,
         lastFocusedPackage,
         previewWallpaperId,
@@ -338,12 +402,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 connectServer?.broadcastState()
             }
         }
-        // Inactivity monitor for Halo Ambient Mode (only active while HaloDeck is foregrounded)
+        // Inactivity monitor for Halo Ambient Mode: only runs when timeout > 0
+        viewModelScope.launch {
+            prefsRepo.preferences
+                .map { it.ambientTimeoutMinutes }
+                .distinctUntilChanged()
+                .collect { timeoutMin ->
+                    if (timeoutMin > 0) {
+                        FeatureDiagnostics.markActive("AmbientInactivityTimer")
+                    } else {
+                        FeatureDiagnostics.markReleased("AmbientInactivityTimer")
+                    }
+                }
+        }
         viewModelScope.launch {
             while (true) {
-                delay(15_000L)
                 val timeoutMin = latestPrefs.value.ambientTimeoutMinutes
-                if (isForegroundResumed && timeoutMin > 0 && !isAmbientModeOpen.value) {
+                if (timeoutMin <= 0) {
+                    delay(60_000L)
+                    continue
+                }
+                delay(15_000L)
+                if (isForegroundResumed && !isAmbientModeOpen.value) {
                     val idleMs = System.currentTimeMillis() - lastInteractionMs.value
                     if (idleMs >= timeoutMin * 60_000L) {
                         openAmbientMode()
@@ -525,20 +605,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setShowDemoChannels(v: Boolean) = viewModelScope.launch { prefsRepo.setShowDemoChannels(v) }
 
     // Spotlight Search
+    private fun rebuildSpotlightIndex() {
+        viewModelScope.launch {
+            val state = uiState.value
+            spotlightIndex.value = FeatureDiagnostics.measureInit("HaloSpotlight") {
+                spotlightEngine.buildIndex(getApplication(), state.allApps, state.preferences.widgetConfigs)
+            }
+            spotlightIndexDirty = false
+        }
+    }
+
     fun openSpotlight() {
         isControlCenterOpen.value = false
         isSpeedTestOpen.value = false
-        if (spotlightIndex.value.isEmpty()) {
-            viewModelScope.launch {
-                val state = uiState.value
-                spotlightIndex.value = spotlightEngine.buildIndex(getApplication(), state.allApps, state.preferences.widgetConfigs)
-            }
+        FeatureDiagnostics.markActive("HaloSpotlight")
+        if (spotlightIndexDirty || spotlightIndex.value.isEmpty()) {
+            rebuildSpotlightIndex()
         }
         isSpotlightOpen.value = true
     }
 
     fun closeSpotlight() {
         isSpotlightOpen.value = false
+        FeatureDiagnostics.markReleased("HaloSpotlight")
     }
 
     fun onSpotlightQueryChange(q: String) {
@@ -588,10 +677,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         isSpotlightOpen.value = false
         volumePercent.value = readVolumePercent()
         isControlCenterOpen.value = true
+        FeatureDiagnostics.markActive("HaloControlCenter")
     }
 
     fun closeControlCenter() {
         isControlCenterOpen.value = false
+        FeatureDiagnostics.markReleased("HaloControlCenter")
     }
 
     private fun readVolumePercent(): Int {
@@ -690,6 +781,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openSpeedTest() {
         isControlCenterOpen.value = false
         isSpotlightOpen.value = false
+        FeatureDiagnostics.markInitialized("InternetSpeedTest")
         speedTestHistory.value = speedTestRepo.loadHistory()
         isSpeedTestOpen.value = true
     }
@@ -697,6 +789,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun closeSpeedTest() {
         cancelSpeedTest()
         isSpeedTestOpen.value = false
+        FeatureDiagnostics.markReleased("InternetSpeedTest")
     }
 
     fun toggleLightweightSpeedTest() {
@@ -746,11 +839,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openAmbientMode() {
         isControlCenterOpen.value = false
         isSpotlightOpen.value = false
+        FeatureDiagnostics.markActive("HaloAmbient")
         isAmbientModeOpen.value = true
     }
 
     fun closeAmbientMode() {
         isAmbientModeOpen.value = false
+        FeatureDiagnostics.markReleased("HaloAmbient")
         onUserInteraction()
     }
 
@@ -768,6 +863,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         isControlCenterOpen.value = false
         isSpotlightOpen.value = false
         isDeviceHealthOpen.value = true
+        FeatureDiagnostics.markActive("DeviceHealth")
         healthMonitorJob?.cancel()
         healthMonitorJob = viewModelScope.launch {
             deviceHealthRepo.observeHealth().collect { snap ->
@@ -780,6 +876,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         isDeviceHealthOpen.value = false
         healthMonitorJob?.cancel()
         healthMonitorJob = null
+        FeatureDiagnostics.markReleased("DeviceHealth")
     }
 
     fun openStorageSettings() = deviceHealthRepo.openStorageSettings()
@@ -869,6 +966,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 port = connectPort,
                 devices = connectAuthManager.listDevices(),
             )
+            if (started) FeatureDiagnostics.markActive("HaloConnect")
         }
     }
 
@@ -878,6 +976,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         connectServer = null
         pendingPairingRequest.value = null
         haloConnectState.value = HaloConnectUiState(enabled = false, devices = connectAuthManager.listDevices())
+        FeatureDiagnostics.markReleased("HaloConnect")
     }
 
     private fun handleRemoteCommand(cmd: String, payload: JSONObject) {

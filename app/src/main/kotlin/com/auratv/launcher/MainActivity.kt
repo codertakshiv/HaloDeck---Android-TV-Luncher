@@ -48,6 +48,7 @@ import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.auratv.launcher.data.PerformancePreset
+import com.auratv.launcher.data.StartupAnimationPreset
 import com.auratv.launcher.data.WallpaperCatalog
 import com.auratv.launcher.ui.LauncherTab
 import com.auratv.launcher.ui.LauncherViewModel
@@ -133,7 +134,10 @@ class MainActivity : ComponentActivity() {
             }
 
             var showStartup by remember {
-                val shouldPlay = savedInstanceState == null && !ColdStartTracker.hasPlayed
+                val shouldPlay = savedInstanceState == null &&
+                    !ColdStartTracker.hasPlayed &&
+                    prefs.startupAnimationPreset != StartupAnimationPreset.DISABLED &&
+                    !prefs.performanceMode
                 ColdStartTracker.hasPlayed = true
                 mutableStateOf(shouldPlay)
             }
