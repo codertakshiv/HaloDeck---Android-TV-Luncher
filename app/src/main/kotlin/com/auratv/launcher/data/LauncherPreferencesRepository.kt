@@ -4,15 +4,18 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
-private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(name = "auratv_prefs")
+private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(name = "halodeck_prefs")
 
 class LauncherPreferencesRepository(private val context: Context) {
 
@@ -20,56 +23,131 @@ class LauncherPreferencesRepository(private val context: Context) {
         val PINNED_PACKAGES = stringPreferencesKey("pinned_packages_ordered")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
         val THEME_PRESET_ID = stringPreferencesKey("theme_preset_id")
+        val WALLPAPER_MODE = stringPreferencesKey("wallpaper_mode")
+        val APP_CARD_STYLE = stringPreferencesKey("app_card_style")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
+        val CUSTOM_VIDEO_URI = stringPreferencesKey("custom_video_uri")
         val BLUR_AMOUNT = floatPreferencesKey("blur_amount")
         val DIM_AMOUNT = floatPreferencesKey("dim_amount")
+        val WALLPAPER_BRIGHTNESS = floatPreferencesKey("wallpaper_brightness")
+        val WALLPAPER_SATURATION = floatPreferencesKey("wallpaper_saturation")
+        val PANEL_TRANSPARENCY = floatPreferencesKey("panel_transparency")
+        val CARD_TRANSPARENCY = floatPreferencesKey("card_transparency")
+        val WIDGET_TRANSPARENCY = floatPreferencesKey("widget_transparency")
+        val GLASS_TINT_HEX = longPreferencesKey("glass_tint_hex")
+        val BORDER_OPACITY = floatPreferencesKey("border_opacity")
+        val BORDER_THICKNESS_DP = floatPreferencesKey("border_thickness_dp")
+        val INNER_HIGHLIGHT_INTENSITY = floatPreferencesKey("inner_highlight_intensity")
+        val SHADOW_INTENSITY = floatPreferencesKey("shadow_intensity")
+        val FOCUS_GLOW_INTENSITY = floatPreferencesKey("focus_glow_intensity")
+        val CORNER_RADIUS_DP = intPreferencesKey("corner_radius_dp")
+        val GRID_COLUMNS = intPreferencesKey("grid_columns")
+        val GRID_SPACING_DP = intPreferencesKey("grid_spacing_dp")
+        val SHOW_APP_LABELS = booleanPreferencesKey("show_app_labels")
+        val PREFER_TV_BANNERS = booleanPreferencesKey("prefer_tv_banners")
+        val FONT_SCALE = floatPreferencesKey("font_scale")
+        val ANIMATION_SPEED = floatPreferencesKey("animation_speed")
+        val ACCENT_COLOR_OVERRIDE = longPreferencesKey("accent_color_override")
+        val FOCUS_COLOR_OVERRIDE = longPreferencesKey("focus_color_override")
         val USE_24H_CLOCK = booleanPreferencesKey("use_24h_clock")
+        val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
+        val HIDE_SIDEBAR = booleanPreferencesKey("hide_sidebar")
+        val PERFORMANCE_MODE = booleanPreferencesKey("performance_mode")
         val SHOW_WATCH_NEXT = booleanPreferencesKey("show_watch_next")
         val SHOW_DEMO_CHANNELS = booleanPreferencesKey("show_demo_channels")
+        val WEATHER_LOCATION_NAME = stringPreferencesKey("weather_location_name")
+        val WEATHER_LAT = doublePreferencesKey("weather_lat")
+        val WEATHER_LON = doublePreferencesKey("weather_lon")
+        val WIDGET_CONFIGS = stringPreferencesKey("widget_configs")
     }
 
     val preferences: Flow<LauncherPreferences> = context.launcherDataStore.data.map { prefs ->
-        val pinnedRaw = prefs[Keys.PINNED_PACKAGES].orEmpty()
-        val pinnedList = if (pinnedRaw.isBlank()) {
-            emptyList()
-        } else {
-            pinnedRaw.split("|").filter { it.isNotBlank() }
-        }
+        val pinnedList = prefs[Keys.PINNED_PACKAGES]
+            ?.split("|")
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
+        val wallpaperMode = runCatching {
+            WallpaperMode.valueOf(prefs[Keys.WALLPAPER_MODE] ?: WallpaperMode.OCEAN_REEF.name)
+        }.getOrDefault(WallpaperMode.OCEAN_REEF)
+
+        val appCardStyle = runCatching {
+            AppCardStyle.valueOf(prefs[Keys.APP_CARD_STYLE] ?: AppCardStyle.ORIGINAL_BANNERS.name)
+        }.getOrDefault(AppCardStyle.ORIGINAL_BANNERS)
+
         LauncherPreferences(
             pinnedPackages = pinnedList,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
-            themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "midnight_aurora",
+            themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "crystal_glass",
+            wallpaperMode = wallpaperMode,
+            appCardStyle = appCardStyle,
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI]?.takeIf { it.isNotBlank() },
-            blurAmount = prefs[Keys.BLUR_AMOUNT] ?: 0.35f,
-            dimAmount = prefs[Keys.DIM_AMOUNT] ?: 0.40f,
+            customVideoUri = prefs[Keys.CUSTOM_VIDEO_URI]?.takeIf { it.isNotBlank() },
+            blurAmount = prefs[Keys.BLUR_AMOUNT] ?: 0.25f,
+            dimAmount = prefs[Keys.DIM_AMOUNT] ?: 0.15f,
+            wallpaperBrightness = prefs[Keys.WALLPAPER_BRIGHTNESS] ?: 1.0f,
+            wallpaperSaturation = prefs[Keys.WALLPAPER_SATURATION] ?: 1.0f,
+            panelTransparency = prefs[Keys.PANEL_TRANSPARENCY] ?: 0.11f,
+            cardTransparency = prefs[Keys.CARD_TRANSPARENCY] ?: 0.12f,
+            widgetTransparency = prefs[Keys.WIDGET_TRANSPARENCY] ?: 0.12f,
+            glassTintHex = prefs[Keys.GLASS_TINT_HEX] ?: 0xFFFFFFFFL,
+            borderOpacity = prefs[Keys.BORDER_OPACITY] ?: 0.14f,
+            borderThicknessDp = prefs[Keys.BORDER_THICKNESS_DP] ?: 1.0f,
+            innerHighlightIntensity = prefs[Keys.INNER_HIGHLIGHT_INTENSITY] ?: 0.0f,
+            shadowIntensity = prefs[Keys.SHADOW_INTENSITY] ?: 0.0f,
+            focusGlowIntensity = prefs[Keys.FOCUS_GLOW_INTENSITY] ?: 0.45f,
+            cornerRadiusDp = prefs[Keys.CORNER_RADIUS_DP] ?: 20,
+            gridColumns = prefs[Keys.GRID_COLUMNS] ?: 5,
+            gridSpacingDp = prefs[Keys.GRID_SPACING_DP] ?: 16,
+            showAppLabels = prefs[Keys.SHOW_APP_LABELS] ?: true,
+            preferTvBanners = prefs[Keys.PREFER_TV_BANNERS] ?: true,
+            fontScale = prefs[Keys.FONT_SCALE] ?: 1.0f,
+            animationSpeed = prefs[Keys.ANIMATION_SPEED] ?: 1.0f,
+            accentColorOverride = prefs[Keys.ACCENT_COLOR_OVERRIDE],
+            focusColorOverride = prefs[Keys.FOCUS_COLOR_OVERRIDE],
             use24HourClock = prefs[Keys.USE_24H_CLOCK] ?: false,
+            showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true,
+            hideSidebar = prefs[Keys.HIDE_SIDEBAR] ?: false,
+            performanceMode = prefs[Keys.PERFORMANCE_MODE] ?: false,
             showWatchNext = prefs[Keys.SHOW_WATCH_NEXT] ?: true,
-            showDemoChannels = prefs[Keys.SHOW_DEMO_CHANNELS] ?: true,
+            showDemoChannels = prefs[Keys.SHOW_DEMO_CHANNELS] ?: false,
+            weatherLocationName = prefs[Keys.WEATHER_LOCATION_NAME] ?: "New Delhi",
+            weatherLat = prefs[Keys.WEATHER_LAT] ?: 28.6139,
+            weatherLon = prefs[Keys.WEATHER_LON] ?: 77.2090,
+            widgetConfigs = parseWidgetConfigs(prefs[Keys.WIDGET_CONFIGS]),
         )
     }
 
+    private fun parseWidgetConfigs(raw: String?): List<WidgetConfig> {
+        if (raw.isNullOrBlank()) return defaultWidgetConfigs()
+        val parsed = raw.split("|").mapNotNull { entry ->
+            val parts = entry.split(":")
+            if (parts.size != 3) return@mapNotNull null
+            val type = runCatching { DashboardWidgetType.valueOf(parts[0]) }.getOrNull() ?: return@mapNotNull null
+            val enabled = parts[1].toBooleanStrictOrNull() ?: true
+            val size = runCatching { WidgetSize.valueOf(parts[2]) }.getOrDefault(WidgetSize.STANDARD)
+            WidgetConfig(type = type, enabled = enabled, size = size)
+        }
+        val existingTypes = parsed.map { it.type }.toSet()
+        val missing = defaultWidgetConfigs().filterNot { existingTypes.contains(it.type) }
+        return (parsed + missing).ifEmpty { defaultWidgetConfigs() }
+    }
+
+    private fun serializeWidgetConfigs(configs: List<WidgetConfig>): String =
+        configs.joinToString("|") { "${it.type.name}:${it.enabled}:${it.size.name}" }
+
     suspend fun togglePin(packageName: String) {
         context.launcherDataStore.edit { prefs ->
-            val current = prefs[Keys.PINNED_PACKAGES]
-                ?.split("|")
-                ?.filter { it.isNotBlank() }
-                ?.toMutableList()
+            val current = prefs[Keys.PINNED_PACKAGES]?.split("|")?.filter { it.isNotBlank() }?.toMutableList()
                 ?: mutableListOf()
-            if (current.contains(packageName)) {
-                current.remove(packageName)
-            } else {
-                current.add(packageName)
-            }
+            if (current.contains(packageName)) current.remove(packageName) else current.add(packageName)
             prefs[Keys.PINNED_PACKAGES] = current.joinToString("|")
         }
     }
 
     suspend fun movePinnedApp(packageName: String, delta: Int) {
         context.launcherDataStore.edit { prefs ->
-            val current = prefs[Keys.PINNED_PACKAGES]
-                ?.split("|")
-                ?.filter { it.isNotBlank() }
-                ?.toMutableList()
+            val current = prefs[Keys.PINNED_PACKAGES]?.split("|")?.filter { it.isNotBlank() }?.toMutableList()
                 ?: return@edit
             val index = current.indexOf(packageName)
             if (index == -1) return@edit
@@ -93,58 +171,119 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun toggleHidden(packageName: String) {
         context.launcherDataStore.edit { prefs ->
             val current = (prefs[Keys.HIDDEN_PACKAGES] ?: emptySet()).toMutableSet()
-            if (current.contains(packageName)) {
-                current.remove(packageName)
-            } else {
-                current.add(packageName)
-            }
+            if (current.contains(packageName)) current.remove(packageName) else current.add(packageName)
             prefs[Keys.HIDDEN_PACKAGES] = current
         }
     }
 
     suspend fun setThemePreset(presetId: String) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.THEME_PRESET_ID] = presetId
-        }
+        context.launcherDataStore.edit { it[Keys.THEME_PRESET_ID] = presetId }
     }
 
-    suspend fun setCustomWallpaperUri(uri: String?) {
-        context.launcherDataStore.edit { prefs ->
-            if (uri.isNullOrBlank()) {
-                prefs.remove(Keys.CUSTOM_WALLPAPER_URI)
-            } else {
-                prefs[Keys.CUSTOM_WALLPAPER_URI] = uri
+    suspend fun setWallpaperMode(mode: WallpaperMode) {
+        context.launcherDataStore.edit {
+            it[Keys.WALLPAPER_MODE] = mode.name
+            if (mode == WallpaperMode.PRESET || mode == WallpaperMode.OCEAN_REEF) {
+                it.remove(Keys.CUSTOM_WALLPAPER_URI)
+                it.remove(Keys.CUSTOM_VIDEO_URI)
             }
         }
     }
 
-    suspend fun setBlurAmount(amount: Float) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.BLUR_AMOUNT] = amount.coerceIn(0f, 1f)
+    suspend fun setWallpaperPresetMode() = setWallpaperMode(WallpaperMode.OCEAN_REEF)
+
+    suspend fun setAppCardStyle(style: AppCardStyle) {
+        context.launcherDataStore.edit { it[Keys.APP_CARD_STYLE] = style.name }
+    }
+
+    suspend fun setCustomWallpaperUri(uri: String?) {
+        context.launcherDataStore.edit {
+            if (uri.isNullOrBlank()) {
+                it.remove(Keys.CUSTOM_WALLPAPER_URI)
+                it[Keys.WALLPAPER_MODE] = WallpaperMode.PRESET.name
+            } else {
+                it[Keys.CUSTOM_WALLPAPER_URI] = uri
+                it[Keys.WALLPAPER_MODE] = WallpaperMode.IMAGE.name
+            }
         }
     }
 
-    suspend fun setDimAmount(amount: Float) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.DIM_AMOUNT] = amount.coerceIn(0.1f, 0.85f)
+    suspend fun setCustomVideoUri(uri: String?) {
+        context.launcherDataStore.edit {
+            if (uri.isNullOrBlank()) {
+                it.remove(Keys.CUSTOM_VIDEO_URI)
+                it[Keys.WALLPAPER_MODE] = WallpaperMode.PRESET.name
+            } else {
+                it[Keys.CUSTOM_VIDEO_URI] = uri
+                it[Keys.WALLPAPER_MODE] = WallpaperMode.VIDEO.name
+            }
         }
     }
 
-    suspend fun setUse24HourClock(use24h: Boolean) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.USE_24H_CLOCK] = use24h
+    suspend fun setBlurAmount(v: Float) = editFloat(Keys.BLUR_AMOUNT, v.coerceIn(0f, 1f))
+    suspend fun setDimAmount(v: Float) = editFloat(Keys.DIM_AMOUNT, v.coerceIn(0f, 0.85f))
+    suspend fun setWallpaperBrightness(v: Float) = editFloat(Keys.WALLPAPER_BRIGHTNESS, v.coerceIn(0.4f, 1.4f))
+    suspend fun setWallpaperSaturation(v: Float) = editFloat(Keys.WALLPAPER_SATURATION, v.coerceIn(0f, 1.6f))
+    suspend fun setPanelTransparency(v: Float) = editFloat(Keys.PANEL_TRANSPARENCY, v.coerceIn(0.1f, 0.95f))
+    suspend fun setCardTransparency(v: Float) = editFloat(Keys.CARD_TRANSPARENCY, v.coerceIn(0.15f, 0.95f))
+    suspend fun setWidgetTransparency(v: Float) = editFloat(Keys.WIDGET_TRANSPARENCY, v.coerceIn(0.08f, 0.90f))
+    suspend fun setGlassTintHex(hex: Long) {
+        context.launcherDataStore.edit { it[Keys.GLASS_TINT_HEX] = hex }
+    }
+    suspend fun setBorderOpacity(v: Float) = editFloat(Keys.BORDER_OPACITY, v.coerceIn(0.05f, 0.70f))
+    suspend fun setBorderThicknessDp(v: Float) = editFloat(Keys.BORDER_THICKNESS_DP, v.coerceIn(0.5f, 2.5f))
+    suspend fun setInnerHighlightIntensity(v: Float) = editFloat(Keys.INNER_HIGHLIGHT_INTENSITY, v.coerceIn(0f, 0.6f))
+    suspend fun setShadowIntensity(v: Float) = editFloat(Keys.SHADOW_INTENSITY, v.coerceIn(0f, 0.8f))
+    suspend fun setFocusGlowIntensity(v: Float) = editFloat(Keys.FOCUS_GLOW_INTENSITY, v.coerceIn(0f, 1.0f))
+    suspend fun setCornerRadiusDp(v: Int) = editInt(Keys.CORNER_RADIUS_DP, v.coerceIn(6, 28))
+    suspend fun setGridColumns(v: Int) = editInt(Keys.GRID_COLUMNS, v.coerceIn(3, 6))
+    suspend fun setGridSpacingDp(v: Int) = editInt(Keys.GRID_SPACING_DP, v.coerceIn(8, 24))
+    suspend fun setShowAppLabels(v: Boolean) = editBool(Keys.SHOW_APP_LABELS, v)
+    suspend fun setPreferTvBanners(v: Boolean) = editBool(Keys.PREFER_TV_BANNERS, v)
+    suspend fun setFontScale(v: Float) = editFloat(Keys.FONT_SCALE, v.coerceIn(0.85f, 1.25f))
+    suspend fun setAnimationSpeed(v: Float) = editFloat(Keys.ANIMATION_SPEED, v.coerceIn(0.5f, 1.5f))
+    suspend fun setUse24HourClock(v: Boolean) = editBool(Keys.USE_24H_CLOCK, v)
+    suspend fun setShowWidgets(v: Boolean) = editBool(Keys.SHOW_WIDGETS, v)
+    suspend fun setHideSidebar(v: Boolean) = editBool(Keys.HIDE_SIDEBAR, v)
+    suspend fun setPerformanceMode(v: Boolean) = editBool(Keys.PERFORMANCE_MODE, v)
+    suspend fun setShowWatchNext(v: Boolean) = editBool(Keys.SHOW_WATCH_NEXT, v)
+    suspend fun setShowDemoChannels(v: Boolean) = editBool(Keys.SHOW_DEMO_CHANNELS, v)
+
+    suspend fun setAccentColorOverride(colorLong: Long?) {
+        context.launcherDataStore.edit {
+            if (colorLong == null) it.remove(Keys.ACCENT_COLOR_OVERRIDE) else it[Keys.ACCENT_COLOR_OVERRIDE] = colorLong
         }
     }
 
-    suspend fun setShowWatchNext(show: Boolean) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.SHOW_WATCH_NEXT] = show
+    suspend fun setFocusColorOverride(colorLong: Long?) {
+        context.launcherDataStore.edit {
+            if (colorLong == null) it.remove(Keys.FOCUS_COLOR_OVERRIDE) else it[Keys.FOCUS_COLOR_OVERRIDE] = colorLong
         }
     }
 
-    suspend fun setShowDemoChannels(show: Boolean) {
-        context.launcherDataStore.edit { prefs ->
-            prefs[Keys.SHOW_DEMO_CHANNELS] = show
+    suspend fun setWeatherLocation(name: String, lat: Double, lon: Double) {
+        context.launcherDataStore.edit {
+            it[Keys.WEATHER_LOCATION_NAME] = name
+            it[Keys.WEATHER_LAT] = lat
+            it[Keys.WEATHER_LON] = lon
         }
+    }
+
+    suspend fun updateWidgetConfigs(configs: List<WidgetConfig>) {
+        context.launcherDataStore.edit {
+            it[Keys.WIDGET_CONFIGS] = serializeWidgetConfigs(configs)
+        }
+    }
+
+    private suspend fun editFloat(key: Preferences.Key<Float>, value: Float) {
+        context.launcherDataStore.edit { it[key] = value }
+    }
+
+    private suspend fun editInt(key: Preferences.Key<Int>, value: Int) {
+        context.launcherDataStore.edit { it[key] = value }
+    }
+
+    private suspend fun editBool(key: Preferences.Key<Boolean>, value: Boolean) {
+        context.launcherDataStore.edit { it[key] = value }
     }
 }

@@ -1,0 +1,41 @@
+package com.auratv.launcher.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.auratv.launcher.data.LauncherPreferences
+
+@Composable
+fun GlassBox(
+    preferences: LauncherPreferences,
+    modifier: Modifier = Modifier,
+    opacity: Float = preferences.widgetTransparency,
+    cornerRadius: Dp = preferences.cornerRadiusDp.dp,
+    shape: Shape = RoundedCornerShape(cornerRadius),
+    tintColor: Color = Color(preferences.glassTintHex),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val safeOpacity = opacity.coerceIn(0.06f, 0.85f)
+    val borderAlpha = preferences.borderOpacity.coerceIn(0.05f, 0.45f)
+
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(tintColor.copy(alpha = safeOpacity))
+            .border(
+                border = BorderStroke(preferences.borderThicknessDp.dp, Color.White.copy(alpha = borderAlpha)),
+                shape = shape,
+            ),
+        content = content,
+    )
+}

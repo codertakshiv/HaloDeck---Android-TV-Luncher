@@ -6,9 +6,14 @@ import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.auratv.launcher.data.AppInfo
+import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppRepository
+import com.auratv.launcher.data.DashboardWidgetType
+import com.auratv.launcher.data.GeoLocationResult
 import com.auratv.launcher.data.LauncherPreferences
 import com.auratv.launcher.data.LauncherPreferencesRepository
+import com.auratv.launcher.data.MediaPlaybackState
+import com.auratv.launcher.data.MediaSessionRepository
 import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.SystemStatusRepository
 import com.auratv.launcher.data.ThemePreset
@@ -16,6 +21,10 @@ import com.auratv.launcher.data.ThemePresets
 import com.auratv.launcher.data.TvChannelRow
 import com.auratv.launcher.data.TvChannelsRepository
 import com.auratv.launcher.data.TvProgramItem
+import com.auratv.launcher.data.WallpaperMode
+import com.auratv.launcher.data.WeatherInfo
+import com.auratv.launcher.data.WeatherRepository
+import com.auratv.launcher.data.WidgetSize
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +39,7 @@ import kotlinx.coroutines.launch
 enum class LauncherTab {
     HOME,
     APPS,
+    WIDGETS,
     CUSTOMIZE,
 }
 
@@ -44,7 +54,11 @@ data class LauncherUiState(
     val preferences: LauncherPreferences = LauncherPreferences(),
     val activeTheme: ThemePreset = ThemePresets.all.first(),
     val systemStatus: SystemStatus = SystemStatus(),
+    val weatherInfo: WeatherInfo = WeatherInfo(),
+    val mediaPlayback: MediaPlaybackState = MediaPlaybackState(),
+    val citySearchResults: List<GeoLocationResult> = emptyList(),
     val selectedAppForMenu: AppInfo? = null,
+    val lastFocusedPackage: String? = null,
     val isUsingDemoChannels: Boolean = false,
 )
 
@@ -55,11 +69,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val prefsRepo = LauncherPreferencesRepository(application)
     private val channelsRepo = TvChannelsRepository(application)
     private val statusRepo = SystemStatusRepository(application)
+    private val weatherRepo = WeatherRepository(application)
+    private val mediaRepo = MediaSessionRepository(application)
 
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
+    private val lastFocusedPackage = MutableStateFlow<String?>(null)
     private val realWatchNext = MutableStateFlow<List<TvProgramItem>>(emptyList())
     private val realChannels = MutableStateFlow<List<TvChannelRow>>(emptyList())
+    private val weatherFlow = MutableStateFlow(weatherRepo.loadCachedOrDefault("New Delhi"))
+    private val citySearchResults = MutableStateFlow<List<GeoLocationResult>>(emptyList())
 
     private val systemStatusFlow = prefsRepo.preferences
         .map { it.use24HourClock }
@@ -70,8 +89,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         refreshChannels()
         viewModelScope.launch {
             val apps = appRepo.loadInstalledApps()
-            val defaults = apps.filter { it.isTvApp }.take(6).ifEmpty { apps.take(6) }.map { it.packageName }
+            val defaults = apps.filter { it.isTvApp }.take(10).ifEmpty { apps.take(10) }.map { it.packageName }
             prefsRepo.setInitialPinnedIfEmpty(defaults)
+        }
+        viewModelScope.launch {
+            prefsRepo.preferences
+                .map { Triple(it.weatherLocationName, it.weatherLat, it.weatherLon) }
+                .distinctUntilChanged()
+                .collect { (name, lat, lon) ->
+                    weatherFlow.value = weatherRepo.fetchLiveWeather(name, lat, lon)
+                }
         }
     }
 
@@ -83,6 +110,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         selectedAppForMenu,
         realWatchNext,
         realChannels,
+        weatherFlow,
+        mediaRepo.observePlayback(),
+        citySearchResults,
+        lastFocusedPackage,
     ) { values ->
         val tab = values[0] as LauncherTab
         @Suppress("UNCHECKED_CAST")
@@ -94,6 +125,11 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val watchNextReal = values[5] as List<TvProgramItem>
         @Suppress("UNCHECKED_CAST")
         val channelsReal = values[6] as List<TvChannelRow>
+        val weather = values[7] as WeatherInfo
+        val media = values[8] as MediaPlaybackState
+        @Suppress("UNCHECKED_CAST")
+        val cities = values[9] as List<GeoLocationResult>
+        val lastFocused = values[10] as String?
 
         val appByPkg = apps.associateBy { it.packageName }
         val visible = apps.filterNot { prefs.hiddenPackages.contains(it.packageName) }
@@ -116,6 +152,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             else -> emptyList()
         }
 
+        val resolvedTheme = ThemePresets.resolve(
+            context = getApplication(),
+            id = prefs.themePresetId,
+            accentOverride = prefs.accentColorOverride,
+            focusOverride = prefs.focusColorOverride,
+        )
+
         LauncherUiState(
             activeTab = tab,
             allApps = apps,
@@ -125,9 +168,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             watchNextItems = watchNext,
             channelRows = channels,
             preferences = prefs,
-            activeTheme = ThemePresets.findById(prefs.themePresetId),
+            activeTheme = resolvedTheme,
             systemStatus = status,
+            weatherInfo = weather,
+            mediaPlayback = media,
+            citySearchResults = cities,
             selectedAppForMenu = menuApp,
+            lastFocusedPackage = lastFocused,
             isUsingDemoChannels = useDemo,
         )
     }.stateIn(
@@ -143,8 +190,32 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshWeather() {
+        viewModelScope.launch {
+            val p = uiState.value.preferences
+            weatherFlow.value = weatherRepo.fetchLiveWeather(p.weatherLocationName, p.weatherLat, p.weatherLon)
+        }
+    }
+
+    fun searchWeatherCity(query: String) {
+        viewModelScope.launch {
+            citySearchResults.value = weatherRepo.searchCity(query)
+        }
+    }
+
+    fun selectWeatherCity(city: GeoLocationResult) {
+        citySearchResults.value = emptyList()
+        viewModelScope.launch {
+            prefsRepo.setWeatherLocation("${city.name}, ${city.country}", city.latitude, city.longitude)
+        }
+    }
+
     fun selectTab(tab: LauncherTab) {
         activeTab.value = tab
+    }
+
+    fun onAppFocused(packageName: String) {
+        lastFocusedPackage.value = packageName
     }
 
     fun openAppMenu(app: AppInfo) {
@@ -156,6 +227,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchApp(packageName: String) {
+        lastFocusedPackage.value = packageName
         appRepo.launchApp(packageName)
     }
 
@@ -163,72 +235,108 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         channelsRepo.launchProgram(item) { pkg -> appRepo.launchApp(pkg) }
     }
 
-    fun togglePin(packageName: String) {
-        viewModelScope.launch { prefsRepo.togglePin(packageName) }
+    fun togglePin(packageName: String) = viewModelScope.launch { prefsRepo.togglePin(packageName) }
+    fun movePinnedApp(packageName: String, delta: Int) = viewModelScope.launch { prefsRepo.movePinnedApp(packageName, delta) }
+    fun toggleHidden(packageName: String) = viewModelScope.launch { prefsRepo.toggleHidden(packageName) }
+    fun openAppInfo(packageName: String) = appRepo.openAppInfo(packageName)
+    fun uninstallApp(packageName: String) = appRepo.uninstallApp(packageName)
+
+    // Media controls
+    fun mediaPlayPause() = mediaRepo.playPause()
+    fun mediaNext() = mediaRepo.skipNext()
+    fun mediaPrevious() = mediaRepo.skipPrevious()
+    fun openMediaAccessSettings() = mediaRepo.openNotificationAccessSettings()
+
+    // Widget management
+    fun toggleWidgetEnabled(type: DashboardWidgetType) {
+        val updated = uiState.value.preferences.widgetConfigs.map {
+            if (it.type == type) it.copy(enabled = !it.enabled) else it
+        }
+        viewModelScope.launch { prefsRepo.updateWidgetConfigs(updated) }
     }
 
-    fun movePinnedApp(packageName: String, delta: Int) {
-        viewModelScope.launch { prefsRepo.movePinnedApp(packageName, delta) }
+    fun cycleWidgetSize(type: DashboardWidgetType) {
+        val sizes = WidgetSize.entries
+        val updated = uiState.value.preferences.widgetConfigs.map {
+            if (it.type == type) {
+                val next = sizes[(sizes.indexOf(it.size) + 1) % sizes.size]
+                it.copy(size = next)
+            } else {
+                it
+            }
+        }
+        viewModelScope.launch { prefsRepo.updateWidgetConfigs(updated) }
     }
 
-    fun toggleHidden(packageName: String) {
-        viewModelScope.launch { prefsRepo.toggleHidden(packageName) }
+    fun moveWidget(type: DashboardWidgetType, delta: Int) {
+        val list = uiState.value.preferences.widgetConfigs.toMutableList()
+        val idx = list.indexOfFirst { it.type == type }
+        if (idx == -1) return
+        val newIdx = (idx + delta).coerceIn(0, list.lastIndex)
+        if (newIdx != idx) {
+            val item = list.removeAt(idx)
+            list.add(newIdx, item)
+            viewModelScope.launch { prefsRepo.updateWidgetConfigs(list) }
+        }
     }
 
-    fun openAppInfo(packageName: String) {
-        appRepo.openAppInfo(packageName)
-    }
-
-    fun uninstallApp(packageName: String) {
-        appRepo.uninstallApp(packageName)
-    }
-
-    fun selectThemePreset(presetId: String) {
-        viewModelScope.launch { prefsRepo.setThemePreset(presetId) }
-    }
-
-    fun setCustomWallpaperUri(uri: String?) {
-        viewModelScope.launch { prefsRepo.setCustomWallpaperUri(uri) }
-    }
-
-    fun setBlurAmount(amount: Float) {
-        viewModelScope.launch { prefsRepo.setBlurAmount(amount) }
-    }
-
-    fun setDimAmount(amount: Float) {
-        viewModelScope.launch { prefsRepo.setDimAmount(amount) }
-    }
-
-    fun setUse24HourClock(use24h: Boolean) {
-        viewModelScope.launch { prefsRepo.setUse24HourClock(use24h) }
-    }
-
-    fun setShowWatchNext(show: Boolean) {
-        viewModelScope.launch { prefsRepo.setShowWatchNext(show) }
-    }
-
-    fun setShowDemoChannels(show: Boolean) {
-        viewModelScope.launch { prefsRepo.setShowDemoChannels(show) }
-    }
+    // Appearance & Preferences
+    fun selectThemePreset(presetId: String) = viewModelScope.launch { prefsRepo.setThemePreset(presetId) }
+    fun setWallpaperMode(mode: WallpaperMode) = viewModelScope.launch { prefsRepo.setWallpaperMode(mode) }
+    fun setWallpaperPresetMode() = viewModelScope.launch { prefsRepo.setWallpaperPresetMode() }
+    fun setAppCardStyle(style: AppCardStyle) = viewModelScope.launch { prefsRepo.setAppCardStyle(style) }
+    fun setCustomWallpaperUri(uri: String?) = viewModelScope.launch { prefsRepo.setCustomWallpaperUri(uri) }
+    fun setCustomVideoUri(uri: String?) = viewModelScope.launch { prefsRepo.setCustomVideoUri(uri) }
+    fun setBlurAmount(v: Float) = viewModelScope.launch { prefsRepo.setBlurAmount(v) }
+    fun setDimAmount(v: Float) = viewModelScope.launch { prefsRepo.setDimAmount(v) }
+    fun setWallpaperBrightness(v: Float) = viewModelScope.launch { prefsRepo.setWallpaperBrightness(v) }
+    fun setWallpaperSaturation(v: Float) = viewModelScope.launch { prefsRepo.setWallpaperSaturation(v) }
+    fun setPanelTransparency(v: Float) = viewModelScope.launch { prefsRepo.setPanelTransparency(v) }
+    fun setCardTransparency(v: Float) = viewModelScope.launch { prefsRepo.setCardTransparency(v) }
+    fun setWidgetTransparency(v: Float) = viewModelScope.launch { prefsRepo.setWidgetTransparency(v) }
+    fun setGlassTintHex(hex: Long) = viewModelScope.launch { prefsRepo.setGlassTintHex(hex) }
+    fun setBorderOpacity(v: Float) = viewModelScope.launch { prefsRepo.setBorderOpacity(v) }
+    fun setBorderThicknessDp(v: Float) = viewModelScope.launch { prefsRepo.setBorderThicknessDp(v) }
+    fun setInnerHighlightIntensity(v: Float) = viewModelScope.launch { prefsRepo.setInnerHighlightIntensity(v) }
+    fun setShadowIntensity(v: Float) = viewModelScope.launch { prefsRepo.setShadowIntensity(v) }
+    fun setFocusGlowIntensity(v: Float) = viewModelScope.launch { prefsRepo.setFocusGlowIntensity(v) }
+    fun setCornerRadiusDp(v: Int) = viewModelScope.launch { prefsRepo.setCornerRadiusDp(v) }
+    fun setGridColumns(v: Int) = viewModelScope.launch { prefsRepo.setGridColumns(v) }
+    fun setGridSpacingDp(v: Int) = viewModelScope.launch { prefsRepo.setGridSpacingDp(v) }
+    fun setShowAppLabels(v: Boolean) = viewModelScope.launch { prefsRepo.setShowAppLabels(v) }
+    fun setPreferTvBanners(v: Boolean) = viewModelScope.launch { prefsRepo.setPreferTvBanners(v) }
+    fun setFontScale(v: Float) = viewModelScope.launch { prefsRepo.setFontScale(v) }
+    fun setAnimationSpeed(v: Float) = viewModelScope.launch { prefsRepo.setAnimationSpeed(v) }
+    fun setAccentColorOverride(c: Long?) = viewModelScope.launch { prefsRepo.setAccentColorOverride(c) }
+    fun setFocusColorOverride(c: Long?) = viewModelScope.launch { prefsRepo.setFocusColorOverride(c) }
+    fun setUse24HourClock(v: Boolean) = viewModelScope.launch { prefsRepo.setUse24HourClock(v) }
+    fun toggleWidgets() = viewModelScope.launch { prefsRepo.setShowWidgets(!uiState.value.preferences.showWidgets) }
+    fun setHideSidebar(v: Boolean) = viewModelScope.launch { prefsRepo.setHideSidebar(v) }
+    fun setPerformanceMode(v: Boolean) = viewModelScope.launch { prefsRepo.setPerformanceMode(v) }
+    fun setShowWatchNext(v: Boolean) = viewModelScope.launch { prefsRepo.setShowWatchNext(v) }
+    fun setShowDemoChannels(v: Boolean) = viewModelScope.launch { prefsRepo.setShowDemoChannels(v) }
 
     fun openSystemSettings() {
-        val intent = Intent(Settings.ACTION_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
-        runCatching { getApplication<Application>().startActivity(intent) }
     }
 
     fun openWifiSettings() {
-        val intent = Intent(Settings.ACTION_WIFI_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
-        runCatching { getApplication<Application>().startActivity(intent) }
     }
 
     fun openHomeLauncherSettings() {
-        val intent = Intent(Settings.ACTION_HOME_SETTINGS).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching {
+            getApplication<Application>().startActivity(
+                Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
         }
-        runCatching { getApplication<Application>().startActivity(intent) }
     }
 }

@@ -7,21 +7,28 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.auratv.launcher.ui.LauncherTab
 import com.auratv.launcher.ui.LauncherViewModel
 import com.auratv.launcher.ui.apps.AppDrawerScreen
 import com.auratv.launcher.ui.components.AmbientWallpaper
 import com.auratv.launcher.ui.components.AppActionDialog
-import com.auratv.launcher.ui.components.TopStatusBar
+import com.auratv.launcher.ui.components.DashboardHeader
+import com.auratv.launcher.ui.components.SideNavRail
 import com.auratv.launcher.ui.home.HomeScreen
 import com.auratv.launcher.ui.settings.CustomizeScreen
 import com.auratv.launcher.ui.theme.AuraTVTheme
+import com.auratv.launcher.ui.widgets.WidgetManagerScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -33,6 +40,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val prefs = uiState.preferences
+            val theme = uiState.activeTheme
 
             BackHandler(enabled = uiState.selectedAppForMenu != null || uiState.activeTab != LauncherTab.HOME) {
                 when {
@@ -41,56 +50,89 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            AuraTVTheme(accentColor = uiState.activeTheme.accentColor) {
+            AuraTVTheme(accentColor = theme.accentColor) {
                 Box(modifier = Modifier.fillMaxSize()) {
                     AmbientWallpaper(
-                        themePreset = uiState.activeTheme,
-                        customWallpaperUri = uiState.preferences.customWallpaperUri,
-                        blurAmount = uiState.preferences.blurAmount,
-                        dimAmount = uiState.preferences.dimAmount,
+                        themePreset = theme,
+                        preferences = prefs,
+                        applyGlassBlur = false,
                     )
 
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        TopStatusBar(
-                            activeTab = uiState.activeTab,
-                            systemStatus = uiState.systemStatus,
-                            themePreset = uiState.activeTheme,
-                            onSelectTab = viewModel::selectTab,
-                            onOpenWifiSettings = viewModel::openWifiSettings,
-                            onOpenSystemSettings = viewModel::openSystemSettings,
-                        )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                start = if (prefs.hideSidebar) 20.dp else 0.dp,
+                                end = 20.dp,
+                                top = 16.dp,
+                                bottom = 16.dp,
+                            ),
+                    ) {
+                        if (!prefs.hideSidebar) {
+                            SideNavRail(
+                                activeTab = uiState.activeTab,
+                                themePreset = theme,
+                                preferences = prefs,
+                                onSelectTab = viewModel::selectTab,
+                            )
+                        }
 
-                        Crossfade(
-                            targetState = uiState.activeTab,
-                            modifier = Modifier.weight(1f),
-                            label = "launcher_tab",
-                        ) { tab ->
-                            when (tab) {
-                                LauncherTab.HOME -> HomeScreen(
-                                    uiState = uiState,
-                                    onLaunchApp = { viewModel.launchApp(it.packageName) },
-                                    onOpenAppMenu = viewModel::openAppMenu,
-                                    onLaunchProgram = viewModel::launchProgram,
-                                    onNavigateTab = viewModel::selectTab,
-                                )
+                        // Transparent main container so widgets, cards & sidebar float directly above the wallpaper
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                        ) {
+                            DashboardHeader(
+                                showWidgets = prefs.showWidgets,
+                                systemStatus = uiState.systemStatus,
+                                themePreset = theme,
+                                onToggleWidgets = { viewModel.selectTab(LauncherTab.WIDGETS) },
+                                onOpenWifiSettings = viewModel::openWifiSettings,
+                                onOpenSystemSettings = viewModel::openSystemSettings,
+                            )
 
-                                LauncherTab.APPS -> AppDrawerScreen(
-                                    uiState = uiState,
-                                    onLaunchApp = { viewModel.launchApp(it.packageName) },
-                                    onOpenAppMenu = viewModel::openAppMenu,
-                                )
+                            val animMs = (180f / prefs.animationSpeed.coerceIn(0.5f, 1.5f)).toInt()
+                            Crossfade(
+                                targetState = uiState.activeTab,
+                                animationSpec = tween(durationMillis = animMs),
+                                modifier = Modifier.weight(1f),
+                                label = "launcher_tab",
+                            ) { tab ->
+                                when (tab) {
+                                    LauncherTab.HOME -> HomeScreen(
+                                        uiState = uiState,
+                                        onLaunchApp = { viewModel.launchApp(it.packageName) },
+                                        onOpenAppMenu = viewModel::openAppMenu,
+                                        onAppFocused = viewModel::onAppFocused,
+                                        onMediaPlayPause = viewModel::mediaPlayPause,
+                                        onMediaNext = viewModel::mediaNext,
+                                        onMediaPrevious = viewModel::mediaPrevious,
+                                        onOpenMediaAccess = viewModel::openMediaAccessSettings,
+                                    )
 
-                                LauncherTab.CUSTOMIZE -> CustomizeScreen(
-                                    uiState = uiState,
-                                    onSelectTheme = viewModel::selectThemePreset,
-                                    onSetCustomWallpaper = viewModel::setCustomWallpaperUri,
-                                    onSetBlurAmount = viewModel::setBlurAmount,
-                                    onSetDimAmount = viewModel::setDimAmount,
-                                    onSetUse24HourClock = viewModel::setUse24HourClock,
-                                    onSetShowWatchNext = viewModel::setShowWatchNext,
-                                    onSetShowDemoChannels = viewModel::setShowDemoChannels,
-                                    onOpenHomeSettings = viewModel::openHomeLauncherSettings,
-                                )
+                                    LauncherTab.APPS -> AppDrawerScreen(
+                                        uiState = uiState,
+                                        onLaunchApp = { viewModel.launchApp(it.packageName) },
+                                        onOpenAppMenu = viewModel::openAppMenu,
+                                    )
+
+                                    LauncherTab.WIDGETS -> WidgetManagerScreen(
+                                        uiState = uiState,
+                                        onToggleDashboardWidgets = viewModel::toggleWidgets,
+                                        onToggleWidgetEnabled = viewModel::toggleWidgetEnabled,
+                                        onCycleWidgetSize = viewModel::cycleWidgetSize,
+                                        onMoveWidget = viewModel::moveWidget,
+                                        onSearchCity = viewModel::searchWeatherCity,
+                                        onSelectCity = viewModel::selectWeatherCity,
+                                        onRefreshWeather = viewModel::refreshWeather,
+                                    )
+
+                                    LauncherTab.CUSTOMIZE -> CustomizeScreen(
+                                        uiState = uiState,
+                                        viewModel = viewModel,
+                                    )
+                                }
                             }
                         }
                     }
@@ -99,9 +141,9 @@ class MainActivity : ComponentActivity() {
                         val pkg = app.packageName
                         AppActionDialog(
                             app = app,
-                            isPinned = uiState.preferences.pinnedPackages.contains(pkg),
-                            isHidden = uiState.preferences.hiddenPackages.contains(pkg),
-                            themePreset = uiState.activeTheme,
+                            isPinned = prefs.pinnedPackages.contains(pkg),
+                            isHidden = prefs.hiddenPackages.contains(pkg),
+                            themePreset = theme,
                             onOpen = { viewModel.launchApp(pkg) },
                             onTogglePin = { viewModel.togglePin(pkg) },
                             onMoveLeft = { viewModel.movePinnedApp(pkg, -1) },

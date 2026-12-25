@@ -50,7 +50,9 @@ fun AppDrawerScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedFilter by remember { mutableStateOf(AppFilter.ALL) }
-    val pinnedSet = uiState.preferences.pinnedPackages.toSet()
+    val prefs = uiState.preferences
+    val pinnedSet = prefs.pinnedPackages.toSet()
+    val cols = prefs.gridColumns.coerceIn(3, 6)
 
     val filteredApps = remember(uiState.visibleApps, uiState.hiddenApps, selectedFilter) {
         when (selectedFilter) {
@@ -64,7 +66,7 @@ fun AppDrawerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 48.dp),
+            .padding(horizontal = 20.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -131,16 +133,17 @@ fun AppDrawerScreen(
             )
         } else {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 192.dp),
-                contentPadding = PaddingValues(bottom = 48.dp, top = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                columns = GridCells.Fixed(cols),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
+                verticalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
             ) {
                 items(filteredApps, key = { "drawer_${it.packageName}" }) { app ->
                     AppCard(
                         app = app,
                         isPinned = pinnedSet.contains(app.packageName),
                         themePreset = uiState.activeTheme,
+                        preferences = prefs,
                         onClick = { onLaunchApp(app) },
                         onLongClick = { onOpenAppMenu(app) },
                     )

@@ -1,0 +1,236 @@
+package com.auratv.launcher.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SettingsEthernet
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.auratv.launcher.data.NetworkType
+import com.auratv.launcher.data.SystemStatus
+import com.auratv.launcher.data.ThemePreset
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+fun DashboardHeader(
+    showWidgets: Boolean,
+    systemStatus: SystemStatus,
+    themePreset: ThemePreset,
+    onToggleWidgets: () -> Unit,
+    onOpenWifiSettings: () -> Unit,
+    onOpenSystemSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        // Left: Widgets toggle, Settings, Network, Language/Brand pill
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            HeaderPillButton(
+                label = "Widgets",
+                icon = Icons.Rounded.Widgets,
+                selected = showWidgets,
+                themePreset = themePreset,
+                onClick = onToggleWidgets,
+            )
+
+            HeaderIconButton(
+                icon = Icons.Rounded.Settings,
+                contentDescription = "System Settings",
+                themePreset = themePreset,
+                onClick = onOpenSystemSettings,
+            )
+
+            val netIcon = when (systemStatus.networkType) {
+                NetworkType.WIFI -> Icons.Rounded.Wifi
+                NetworkType.ETHERNET -> Icons.Rounded.SettingsEthernet
+                NetworkType.CELLULAR -> Icons.Rounded.Wifi
+                NetworkType.NONE -> Icons.Rounded.WifiOff
+            }
+            HeaderIconButton(
+                icon = netIcon,
+                contentDescription = systemStatus.networkLabel,
+                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFF87171) else Color.White,
+                themePreset = themePreset,
+                onClick = onOpenWifiSettings,
+            )
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = "HaloDeck",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+
+        // Right: Bluetooth, Wi-Fi indicator, Clock + Day/Date
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (systemStatus.bluetoothEnabled) {
+                Icon(
+                    imageVector = Icons.Rounded.Bluetooth,
+                    contentDescription = "Bluetooth",
+                    tint = Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+
+            Icon(
+                imageVector = if (systemStatus.networkType == NetworkType.NONE) Icons.Rounded.WifiOff else Icons.Rounded.Wifi,
+                contentDescription = systemStatus.networkLabel,
+                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFF87171) else Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(18.dp),
+            )
+
+            Spacer(modifier = Modifier.width(2.dp))
+
+            Text(
+                text = systemStatus.timeText.ifBlank { "--:--" },
+                color = Color.White,
+                fontSize = 24.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            Column(horizontalAlignment = Alignment.Start) {
+                Text(
+                    text = systemStatus.dayOfWeek,
+                    color = Color.White.copy(alpha = 0.90f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 13.sp,
+                )
+                Text(
+                    text = systemStatus.dateText,
+                    color = Color.White.copy(alpha = 0.65f),
+                    fontSize = 11.sp,
+                    lineHeight = 13.sp,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun HeaderPillButton(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    themePreset: ThemePreset,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = if (selected) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.12f),
+            focusedContainerColor = themePreset.accentColor,
+            contentColor = Color.White,
+            focusedContentColor = Color(0xFF06101A),
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                shape = RoundedCornerShape(12.dp),
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = RoundedCornerShape(12.dp),
+            ),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(15.dp))
+            Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@OptIn(ExperimentalTvMaterial3Api::class)
+@Composable
+private fun HeaderIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    themePreset: ThemePreset,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.White.copy(alpha = 0.14f),
+            focusedContainerColor = themePreset.accentColor,
+            contentColor = tint,
+            focusedContentColor = Color(0xFF06101A),
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                shape = CircleShape,
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, Color.White),
+                shape = CircleShape,
+            ),
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+    ) {
+        Box(
+            modifier = Modifier.size(32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(16.dp))
+        }
+    }
+}
