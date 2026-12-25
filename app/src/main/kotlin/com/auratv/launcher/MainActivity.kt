@@ -534,6 +534,11 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         viewModel.setForegroundResumed(false)
     }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.auratv.launcher.data.AppIconCache.onTrimMemory(level)
+    }
 }
 
 @OptIn(ExperimentalTvMaterial3Api::class)

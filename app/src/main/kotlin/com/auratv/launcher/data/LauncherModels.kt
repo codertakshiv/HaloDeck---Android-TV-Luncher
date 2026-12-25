@@ -238,14 +238,16 @@ enum class LiquidGlassQuality(
 
 enum class PerformancePreset(
     val label: String,
+    val description: String,
     val animDurationMs: Int,
     val focusScale: Float,
     val focusGlow: Float,
     val blurEnabled: Boolean,
 ) {
-    PERFORMANCE("Performance", 80, 1.02f, 0.0f, false),
-    BALANCED("Balanced", 175, 1.04f, 0.45f, true),
-    FLUID("Fluid", 210, 1.05f, 0.75f, true),
+    AUTO("Auto", "Adapts to device RAM & API level", 140, 1.03f, 0.25f, true),
+    LITE("Lite", "Low-end TVs: no blur, fast static glass", 80, 1.02f, 0.0f, false),
+    BALANCED("Balanced", "Recommended everyday smoothness", 140, 1.03f, 0.25f, true),
+    ULTRA("Ultra", "Full effects & AGSL shaders on API 33+", 190, 1.04f, 0.65f, true),
 }
 
 enum class AppCardStyle(val label: String) {
@@ -280,7 +282,7 @@ data class LauncherPreferences(
     val brightThemeWallpaperId: String = "ocean_reef",
     val autoWallpaperMode: AutoWallpaperMode = AutoWallpaperMode.OFF,
     val navigationPerformanceMode: NavigationPerformanceMode = NavigationPerformanceMode.SMOOTH,
-    val performancePreset: PerformancePreset = PerformancePreset.BALANCED,
+    val performancePreset: PerformancePreset = PerformancePreset.AUTO,
     val appCardStyle: AppCardStyle = AppCardStyle.ORIGINAL_BANNERS,
     val customWallpaperUri: String? = null,
     val customVideoUri: String? = null,

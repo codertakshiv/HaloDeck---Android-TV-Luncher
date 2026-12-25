@@ -37,7 +37,7 @@ fun AmbientWallpaper(
     applyGlassBlur: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val isPerf = preferences.performancePreset == PerformancePreset.PERFORMANCE || preferences.performanceMode
+    val isPerf = preferences.performancePreset == PerformancePreset.LITE || preferences.performanceMode
     val blurModifier = if (
         applyGlassBlur &&
         !isPerf &&
@@ -115,8 +115,8 @@ fun AmbientWallpaper(
 
             previewWallpaperId != null || preferences.wallpaperMode == WallpaperMode.BUILT_IN -> {
                 val context = LocalContext.current
-                val targetW = if (preferences.performancePreset == PerformancePreset.FLUID) 1920 else 1280
-                val targetH = if (preferences.performancePreset == PerformancePreset.FLUID) 1080 else 720
+                val targetW = if (preferences.performancePreset == PerformancePreset.ULTRA) 1920 else 1280
+                val targetH = if (preferences.performancePreset == PerformancePreset.ULTRA) 1080 else 720
                 val request = remember(activeAsset.fullResId, targetW, transitionMs) {
                     ImageRequest.Builder(context)
                         .data(activeAsset.fullResId)

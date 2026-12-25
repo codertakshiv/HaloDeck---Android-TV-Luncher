@@ -114,8 +114,12 @@ class LauncherPreferencesRepository(private val context: Context) {
         }.getOrDefault(NavigationPerformanceMode.SMOOTH)
 
         val perfPreset = runCatching {
-            PerformancePreset.valueOf(prefs[Keys.PERFORMANCE_PRESET] ?: PerformancePreset.BALANCED.name)
-        }.getOrDefault(PerformancePreset.BALANCED)
+            when (val raw = prefs[Keys.PERFORMANCE_PRESET] ?: PerformancePreset.AUTO.name) {
+                "PERFORMANCE" -> PerformancePreset.LITE
+                "FLUID" -> PerformancePreset.ULTRA
+                else -> PerformancePreset.valueOf(raw)
+            }
+        }.getOrDefault(PerformancePreset.AUTO)
 
         val liquidQuality = runCatching {
             LiquidGlassQuality.valueOf(prefs[Keys.LIQUID_GLASS_QUALITY] ?: LiquidGlassQuality.BALANCED.name)
@@ -329,12 +333,19 @@ class LauncherPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setPerformancePreset(preset: PerformancePreset) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val isLowRam = am?.isLowRamDevice == true || (am?.memoryClass ?: 256) <= 128
+        val effective = if (preset == PerformancePreset.AUTO) {
+            if (isLowRam) PerformancePreset.LITE else PerformancePreset.BALANCED
+        } else {
+            preset
+        }
         context.launcherDataStore.edit {
             it[Keys.PERFORMANCE_PRESET] = preset.name
-            it[Keys.ANIMATION_DURATION_MS] = preset.animDurationMs
-            it[Keys.FOCUS_SCALE] = preset.focusScale
-            it[Keys.FOCUS_GLOW_INTENSITY] = preset.focusGlow
-            it[Keys.PERFORMANCE_MODE] = (preset == PerformancePreset.PERFORMANCE)
+            it[Keys.ANIMATION_DURATION_MS] = effective.animDurationMs
+            it[Keys.FOCUS_SCALE] = effective.focusScale
+            it[Keys.FOCUS_GLOW_INTENSITY] = effective.focusGlow
+            it[Keys.PERFORMANCE_MODE] = (effective == PerformancePreset.LITE)
         }
     }
 

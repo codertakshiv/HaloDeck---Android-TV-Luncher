@@ -71,7 +71,7 @@ fun LiquidGlassBox(
     shape: Shape = RoundedCornerShape(cornerRadius),
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val isPerf = preferences.performancePreset == PerformancePreset.PERFORMANCE || preferences.performanceMode
+    val isPerf = preferences.performancePreset == PerformancePreset.LITE || preferences.performanceMode
     val useAgsl = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         preferences.liquidGlassQuality.useShader &&
         !isPerf

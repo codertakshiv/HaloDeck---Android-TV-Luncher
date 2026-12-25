@@ -114,14 +114,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     private val appRepo = AppRepository(application)
     private val prefsRepo = LauncherPreferencesRepository(application)
-    private val channelsRepo = TvChannelsRepository(application)
-    private val statusRepo = SystemStatusRepository(application)
-    private val weatherRepo = WeatherRepository(application)
-    private val mediaRepo = MediaSessionRepository(application)
-    private val timeSyncRepo = TimeSyncRepository(application)
-    private val spotlightEngine = SpotlightSearchEngine()
-    private val speedTestRepo = SpeedTestRepository(application)
-    private val audioManager = application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    private val channelsRepo by lazy { TvChannelsRepository(application) }
+    private val statusRepo by lazy { SystemStatusRepository(application) }
+    private val weatherRepo by lazy { WeatherRepository(application) }
+    private val mediaRepo by lazy { MediaSessionRepository(application) }
+    private val timeSyncRepo by lazy { TimeSyncRepository(application) }
+    private val spotlightEngine by lazy { SpotlightSearchEngine() }
+    private val speedTestRepo by lazy { SpeedTestRepository(application) }
+    private val audioManager by lazy { application.getSystemService(Context.AUDIO_SERVICE) as? AudioManager }
+    private val deviceHealthRepo by lazy { DeviceHealthRepository(application) }
+    private val connectAuthManager by lazy { HaloConnectAuthManager(application) }
 
     // Feature Overlays & States
     val isSpotlightOpen = MutableStateFlow(false)
@@ -137,13 +139,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val isSpeedTestOpen = MutableStateFlow(false)
     val speedTestProgress = MutableStateFlow(SpeedTestProgress())
-    val speedTestHistory = MutableStateFlow(speedTestRepo.loadHistory())
+    val speedTestHistory = MutableStateFlow<List<SpeedTestRecord>>(emptyList())
     val lightweightSpeedTest = MutableStateFlow(true)
     private var speedTestJob: Job? = null
 
-    private val deviceHealthRepo = DeviceHealthRepository(application)
     val isDeviceHealthOpen = MutableStateFlow(false)
-    val deviceHealthSnapshot = MutableStateFlow(deviceHealthRepo.readSnapshot())
+    val deviceHealthSnapshot = MutableStateFlow(DeviceHealthSnapshot())
     private var healthMonitorJob: Job? = null
 
     val isAmbientModeOpen = MutableStateFlow(false)
@@ -151,7 +152,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private var isForegroundResumed = false
 
     // Halo Connect & Halo Remote
-    private val connectAuthManager = HaloConnectAuthManager(application)
     private var connectServer: HaloConnectServer? = null
     private var connectPort: Int = 8765
     val haloConnectState = MutableStateFlow(HaloConnectUiState())
@@ -521,6 +521,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun openSpotlight() {
         isControlCenterOpen.value = false
         isSpeedTestOpen.value = false
+        if (spotlightIndex.value.isEmpty()) {
+            viewModelScope.launch {
+                val state = uiState.value
+                spotlightIndex.value = spotlightEngine.buildIndex(getApplication(), state.allApps, state.preferences.widgetConfigs)
+            }
+        }
         isSpotlightOpen.value = true
     }
 

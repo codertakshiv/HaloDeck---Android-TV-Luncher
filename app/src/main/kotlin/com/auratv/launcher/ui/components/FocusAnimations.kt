@@ -22,7 +22,7 @@ fun rememberFocusVisualState(
     preferences: LauncherPreferences,
     targetScale: Float = preferences.focusScale,
 ): FocusVisualState {
-    val isPerf = preferences.performancePreset == PerformancePreset.PERFORMANCE || preferences.performanceMode
+    val isPerf = preferences.performancePreset == PerformancePreset.LITE || preferences.performanceMode
     val duration = if (isPerf) 60 else preferences.animationDurationMs.coerceIn(60, 300)
     val spec = tween<Float>(durationMillis = duration, easing = FastOutSlowInEasing)
 
