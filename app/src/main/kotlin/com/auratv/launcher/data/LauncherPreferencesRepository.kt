@@ -101,9 +101,9 @@ class LauncherPreferencesRepository(private val context: Context) {
             ?: emptyList()
 
         val wallpaperMode = runCatching {
-            val raw = prefs[Keys.WALLPAPER_MODE] ?: WallpaperMode.BUILT_IN.name
+            val raw = prefs[Keys.WALLPAPER_MODE] ?: WallpaperMode.PRESET.name
             if (raw == "OCEAN_REEF") WallpaperMode.BUILT_IN else WallpaperMode.valueOf(raw)
-        }.getOrDefault(WallpaperMode.BUILT_IN)
+        }.getOrDefault(WallpaperMode.PRESET)
 
         val autoWallpaperMode = runCatching {
             AutoWallpaperMode.valueOf(prefs[Keys.AUTO_WALLPAPER_MODE] ?: AutoWallpaperMode.OFF.name)
@@ -144,7 +144,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         LauncherPreferences(
             pinnedPackages = pinnedList,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
-            themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "crystal_glass",
+            themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "frosted_light",
             wallpaperMode = wallpaperMode,
             selectedBuiltInWallpaperId = prefs[Keys.BUILT_IN_WALLPAPER_ID] ?: "ocean_reef",
             darkThemeWallpaperId = prefs[Keys.DARK_THEME_WALLPAPER_ID] ?: "midnight_lake",
@@ -176,7 +176,7 @@ class LauncherPreferencesRepository(private val context: Context) {
             liquidEdgeCurvature = prefs[Keys.LIQUID_EDGE_CURVATURE] ?: 0.50f,
             liquidReflection = prefs[Keys.LIQUID_REFLECTION] ?: 0.55f,
             liquidSpecular = prefs[Keys.LIQUID_SPECULAR] ?: 0.50f,
-            cornerRadiusDp = prefs[Keys.CORNER_RADIUS_DP] ?: 20,
+            cornerRadiusDp = prefs[Keys.CORNER_RADIUS_DP] ?: 33,
             gridColumns = prefs[Keys.GRID_COLUMNS] ?: 5,
             gridSpacingDp = prefs[Keys.GRID_SPACING_DP] ?: 16,
             showAppLabels = prefs[Keys.SHOW_APP_LABELS] ?: true,
@@ -349,7 +349,9 @@ class LauncherPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setWallpaperPresetMode() = setBuiltInWallpaper("ocean_reef")
+    suspend fun setWallpaperPresetMode() {
+        context.launcherDataStore.edit { it[Keys.WALLPAPER_MODE] = WallpaperMode.PRESET.name }
+    }
 
     suspend fun setAppCardStyle(style: AppCardStyle) {
         context.launcherDataStore.edit { it[Keys.APP_CARD_STYLE] = style.name }
@@ -409,7 +411,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setLiquidEdgeCurvature(v: Float) = editFloat(Keys.LIQUID_EDGE_CURVATURE, v.coerceIn(0.1f, 1f))
     suspend fun setLiquidReflection(v: Float) = editFloat(Keys.LIQUID_REFLECTION, v.coerceIn(0f, 1f))
     suspend fun setLiquidSpecular(v: Float) = editFloat(Keys.LIQUID_SPECULAR, v.coerceIn(0f, 1f))
-    suspend fun setCornerRadiusDp(v: Int) = editInt(Keys.CORNER_RADIUS_DP, v.coerceIn(6, 28))
+    suspend fun setCornerRadiusDp(v: Int) = editInt(Keys.CORNER_RADIUS_DP, v.coerceIn(6, 36))
     suspend fun setGridColumns(v: Int) = editInt(Keys.GRID_COLUMNS, v.coerceIn(3, 6))
     suspend fun setGridSpacingDp(v: Int) = editInt(Keys.GRID_SPACING_DP, v.coerceIn(8, 24))
     suspend fun setShowAppLabels(v: Boolean) = editBool(Keys.SHOW_APP_LABELS, v)

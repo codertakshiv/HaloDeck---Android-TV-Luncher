@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -111,21 +112,12 @@ fun AppCard(
         label = "card_scale",
     )
 
-    val shape = RoundedCornerShape(preferences.cornerRadiusDp.dp)
-    val adaptiveTint = if (isBrightWallpaper) Color(0xFF0A1420) else Color(preferences.glassTintHex)
-    val baseAlpha = if (isBrightWallpaper) {
-        (preferences.cardTransparency + 0.14f).coerceIn(0.18f, 0.72f)
-    } else {
-        preferences.cardTransparency.coerceIn(0.08f, 0.75f)
-    }
+    val shape = RoundedCornerShape(themePreset.cornerRadiusDp.dp)
 
     val borderStroke = if (isFocused) {
-        BorderStroke(2.dp, themePreset.focusBorderColor)
+        BorderStroke(4.dp, themePreset.textColor)
     } else {
-        BorderStroke(
-            width = preferences.borderThicknessDp.dp,
-            color = Color.White.copy(alpha = preferences.borderOpacity.coerceIn(0.06f, 0.40f)),
-        )
+        BorderStroke(1.5.dp, themePreset.cardBorderColor)
     }
 
     Column(
@@ -142,8 +134,10 @@ fun AppCard(
                     scaleX = animScale
                     scaleY = animScale
                 }
+                .shadow(elevation = if (isFocused) 14.dp else 8.dp, shape = shape, clip = false)
                 .clip(shape)
-                .background(adaptiveTint.copy(alpha = if (isFocused) (baseAlpha + 0.08f).coerceAtMost(0.85f) else baseAlpha))
+                .preBlurredBackdrop(themePreset)
+                .background(if (isFocused) themePreset.accentColor else themePreset.cardFillColor)
                 .border(borderStroke, shape)
                 .onFocusChanged {
                     isFocused = it.isFocused
@@ -217,12 +211,12 @@ fun AppCard(
 
             Text(
                 text = app.label,
-                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.90f),
+                color = themePreset.textColor.copy(alpha = if (isFocused) 1f else 0.88f),
                 style = TextStyle(
                     fontSize = (12f * preferences.fontScale).sp,
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
-                    shadow = Shadow(
-                        color = Color.Black.copy(alpha = 0.70f),
+                    shadow = if (themePreset.isLight) null else Shadow(
+                        color = Color.Black.copy(alpha = 0.65f),
                         offset = Offset(0f, 1.5f),
                         blurRadius = 4f,
                     ),

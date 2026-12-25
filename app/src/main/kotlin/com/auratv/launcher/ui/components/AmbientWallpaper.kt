@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -161,24 +160,16 @@ fun AmbientWallpaper(
                         .fillMaxSize()
                         .then(blurModifier)
                         .drawWithCache {
-                            val bgBrush = Brush.verticalGradient(colors = themePreset.gradientColors)
-                            val glowCenter = Offset(size.width * 0.5f, size.height * 0.06f)
-                            val glowRadius = size.width * 0.65f
-                            val glowBrush = Brush.radialGradient(
-                                colors = listOf(
-                                    themePreset.accentColor.copy(alpha = 0.18f),
-                                    Color.Transparent,
-                                ),
-                                center = glowCenter,
-                                radius = glowRadius,
-                            )
+                            val scaleX = size.width / 960f
+                            val scaleY = size.height / 540f
+                            val r1 = (300f * 0.5f) * scaleX
+                            val c1 = Offset(570f * scaleX + r1, 60f * scaleY + r1)
+                            val r2 = (330f * 0.5f) * scaleX
+                            val c2 = Offset(-60f * scaleX + r2, 270f * scaleY + r2)
                             onDrawBehind {
-                                drawRect(brush = bgBrush)
-                                drawCircle(
-                                    brush = glowBrush,
-                                    center = glowCenter,
-                                    radius = glowRadius,
-                                )
+                                drawRect(color = themePreset.backgroundColor)
+                                drawCircle(color = themePreset.circle1Color, radius = r1, center = c1)
+                                drawCircle(color = themePreset.circle2Color, radius = r2, center = c2)
                             }
                         }
                 )

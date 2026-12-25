@@ -81,8 +81,8 @@ fun BentoWidgetsRow(
     val enabledWidgets = preferences.widgetConfigs.filter { it.enabled }
     if (enabledWidgets.isEmpty()) return
 
-    val primaryText = Color.White
-    val secondaryText = Color.White.copy(alpha = 0.80f)
+    val primaryText = themePreset.textColor
+    val secondaryText = themePreset.textColor.copy(alpha = 0.78f)
 
     Row(
         modifier = modifier

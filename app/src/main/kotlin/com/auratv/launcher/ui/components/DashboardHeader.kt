@@ -2,6 +2,7 @@ package com.auratv.launcher.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -106,7 +107,7 @@ fun DashboardHeader(
             HeaderIconButton(
                 icon = netIcon,
                 contentDescription = systemStatus.networkLabel,
-                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFF87171) else Color.White,
+                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFDC2626) else themePreset.textColor,
                 themePreset = themePreset,
                 onClick = onOpenWifiSettings,
             )
@@ -114,12 +115,14 @@ fun DashboardHeader(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(MinimalDeckColors.MidnightGraphite.copy(alpha = 0.65f))
+                    .background(themePreset.cardFillColor)
+                    .border(1.5.dp, themePreset.cardBorderColor, RoundedCornerShape(12.dp))
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 MinimalDeckLockup(
                     symbolSize = 18.dp,
                     fontSize = 12.sp,
+                    lightEdition = themePreset.isLight,
                 )
             }
         }
@@ -133,7 +136,7 @@ fun DashboardHeader(
                 Icon(
                     imageVector = Icons.Rounded.Bluetooth,
                     contentDescription = "Bluetooth",
-                    tint = Color.White.copy(alpha = 0.85f),
+                    tint = themePreset.textColor.copy(alpha = 0.85f),
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -141,7 +144,7 @@ fun DashboardHeader(
             Icon(
                 imageVector = if (systemStatus.networkType == NetworkType.NONE) Icons.Rounded.WifiOff else Icons.Rounded.Wifi,
                 contentDescription = systemStatus.networkLabel,
-                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFF87171) else Color.White.copy(alpha = 0.9f),
+                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFDC2626) else themePreset.textColor.copy(alpha = 0.9f),
                 modifier = Modifier.size(18.dp),
             )
 
@@ -150,7 +153,7 @@ fun DashboardHeader(
 
                 Text(
                     text = systemStatus.timeText.ifBlank { "--:--" },
-                    color = Color.White,
+                    color = themePreset.textColor,
                     fontSize = 24.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -158,14 +161,14 @@ fun DashboardHeader(
                 Column(horizontalAlignment = Alignment.Start) {
                     Text(
                         text = systemStatus.dayOfWeek,
-                        color = Color.White.copy(alpha = 0.90f),
+                        color = themePreset.textColor.copy(alpha = 0.90f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         lineHeight = 13.sp,
                     )
                     Text(
                         text = systemStatus.dateText,
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = themePreset.textColor.copy(alpha = 0.70f),
                         fontSize = 11.sp,
                         lineHeight = 13.sp,
                     )
@@ -188,22 +191,22 @@ private fun HeaderPillButton(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.12f),
+            containerColor = if (selected) themePreset.accentColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = if (selected) themePreset.onAccentColor else themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                border = BorderStroke(1.5.dp, themePreset.cardBorderColor),
                 shape = RoundedCornerShape(12.dp),
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, Color.White),
+                border = BorderStroke(4.dp, themePreset.textColor),
                 shape = RoundedCornerShape(12.dp),
             ),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -222,29 +225,29 @@ private fun HeaderIconButton(
     icon: ImageVector,
     contentDescription: String,
     themePreset: ThemePreset,
-    tint: Color = Color.White,
+    tint: Color = themePreset.textColor,
     onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.14f),
+            containerColor = themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
             contentColor = tint,
-            focusedContentColor = Color(0xFF06101A),
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
+                border = BorderStroke(1.5.dp, themePreset.cardBorderColor),
                 shape = CircleShape,
             ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, Color.White),
+                border = BorderStroke(4.dp, themePreset.textColor),
                 shape = CircleShape,
             ),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
         Box(
             modifier = Modifier.size(32.dp),

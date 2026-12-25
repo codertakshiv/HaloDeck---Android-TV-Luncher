@@ -535,7 +535,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Appearance & Preferences
-    fun selectThemePreset(presetId: String) = viewModelScope.launch { prefsRepo.setThemePreset(presetId) }
+    fun selectThemePreset(presetId: String) = viewModelScope.launch {
+        val resolved = ThemePresets.resolve(getApplication(), presetId)
+        prefsRepo.setThemePreset(resolved.id)
+        prefsRepo.setCornerRadiusDp(resolved.cornerRadiusDp)
+        prefsRepo.setWallpaperMode(WallpaperMode.PRESET)
+    }
     fun setWallpaperMode(mode: WallpaperMode) = viewModelScope.launch { prefsRepo.setWallpaperMode(mode) }
     fun setBuiltInWallpaper(id: String) = viewModelScope.launch { prefsRepo.setBuiltInWallpaper(id) }
     fun setDarkThemeWallpaper(id: String) = viewModelScope.launch { prefsRepo.setDarkThemeWallpaper(id) }
@@ -1038,8 +1043,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             "CYCLE_NAV_MODE" -> cycleNavQuality()
             "RESET_APPEARANCE" -> viewModelScope.launch {
-                prefsRepo.setThemePreset("crystal_glass")
-                prefsRepo.setBuiltInWallpaper("ocean_reef")
+                prefsRepo.setThemePreset("frosted_light")
+                prefsRepo.setCornerRadiusDp(ThemePresets.frostedLight.cornerRadiusDp)
+                prefsRepo.setWallpaperMode(WallpaperMode.PRESET)
                 prefsRepo.setAppCardStyle(AppCardStyle.ORIGINAL_BANNERS)
             }
             "START_SPEEDTEST" -> {

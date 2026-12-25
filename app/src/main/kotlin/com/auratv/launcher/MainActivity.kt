@@ -166,7 +166,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            AuraTVTheme(accentColor = theme.accentColor) {
+            AuraTVTheme(themePreset = theme, accentColor = theme.accentColor) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

@@ -88,14 +88,12 @@ fun SideNavRail(
     )
 
     val railBg = if (expanded) {
-        // 92% opaque dark translucent glass drawer so underlying text/icons never bleed through
-        Color(0xEB08111D)
-    } else if (isBrightWallpaper) {
-        Color(0x4D0A1420)
+        themePreset.panelSurfaceColor
     } else {
-        Color(0x1FFFFFFF)
+        themePreset.cardFillColor
     }
-    val borderColor = Color.White.copy(alpha = if (expanded) 0.22f else 0.14f)
+    val borderColor = themePreset.cardBorderColor
+    val railCornerPx = themePreset.cornerRadiusDp.coerceAtMost(24).dp
 
     // Fixed 200.dp overlay width eliminates layout remeasurement/relayout during expansion/collapse.
     Box(
@@ -107,7 +105,7 @@ fun SideNavRail(
                 val collapsedPx = 62.dp.toPx()
                 val expandedPx = 200.dp.toPx()
                 val currentWidth = collapsedPx + (expandedPx - collapsedPx) * expandProgress
-                val radius = CornerRadius(22.dp.toPx(), 22.dp.toPx())
+                val radius = CornerRadius(railCornerPx.toPx(), railCornerPx.toPx())
                 drawRoundRect(
                     color = railBg,
                     size = Size(currentWidth, size.height),
@@ -117,7 +115,7 @@ fun SideNavRail(
                     color = borderColor,
                     size = Size(currentWidth, size.height),
                     cornerRadius = radius,
-                    style = Stroke(width = 1.dp.toPx()),
+                    style = Stroke(width = 1.5.dp.toPx()),
                 )
             }
             .onFocusChanged { hasFocusWithin = it.hasFocus }
@@ -144,7 +142,7 @@ fun SideNavRail(
                     label = "Home",
                     selected = activeTab == LauncherTab.HOME,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     modifier = if (activeTab == LauncherTab.HOME) Modifier.focusRequester(railFocusRequester) else Modifier,
                     onClick = { onSelectTab(LauncherTab.HOME) },
                 )
@@ -153,7 +151,7 @@ fun SideNavRail(
                     label = "All Apps",
                     selected = activeTab == LauncherTab.APPS,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     modifier = if (activeTab == LauncherTab.APPS) Modifier.focusRequester(railFocusRequester) else Modifier,
                     onClick = { onSelectTab(LauncherTab.APPS) },
                 )
@@ -162,7 +160,7 @@ fun SideNavRail(
                     label = "Favorites",
                     selected = activeTab == LauncherTab.FAVORITES,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     modifier = if (activeTab == LauncherTab.FAVORITES) Modifier.focusRequester(railFocusRequester) else Modifier,
                     onClick = { onSelectTab(LauncherTab.FAVORITES) },
                 )
@@ -171,7 +169,7 @@ fun SideNavRail(
                     label = "Widgets",
                     selected = activeTab == LauncherTab.WIDGETS,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     modifier = if (activeTab == LauncherTab.WIDGETS) Modifier.focusRequester(railFocusRequester) else Modifier,
                     onClick = { onSelectTab(LauncherTab.WIDGETS) },
                 )
@@ -180,7 +178,7 @@ fun SideNavRail(
                     label = "Halo Connect",
                     selected = activeTab == LauncherTab.CONNECT,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     modifier = if (activeTab == LauncherTab.CONNECT) Modifier.focusRequester(railFocusRequester) else Modifier,
                     onClick = { onSelectTab(LauncherTab.CONNECT) },
                 )
@@ -194,7 +192,7 @@ fun SideNavRail(
                     label = "Appearance",
                     selected = activeTab == LauncherTab.CUSTOMIZE,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     modifier = if (activeTab == LauncherTab.CUSTOMIZE) Modifier.focusRequester(railFocusRequester) else Modifier,
                     onClick = { onSelectTab(LauncherTab.CUSTOMIZE) },
                 )
@@ -203,7 +201,7 @@ fun SideNavRail(
                     label = "Settings",
                     selected = false,
                     expandProgress = expandProgress,
-                    accentColor = themePreset.accentColor,
+                    themePreset = themePreset,
                     onClick = onOpenSystemSettings,
                 )
             }
@@ -217,33 +215,36 @@ private fun RailNavItem(
     label: String,
     selected: Boolean,
     expandProgress: Float,
-    accentColor: Color,
+    themePreset: ThemePreset,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val contentTint = if (selected || isFocused) themePreset.onAccentColor else themePreset.textColor
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(42.dp)
             .drawBehind {
-                if (isFocused) {
+                if (selected || isFocused) {
                     val collapsedItemPx = 42.dp.toPx()
                     val expandedItemPx = size.width
                     val itemWidth = collapsedItemPx + (expandedItemPx - collapsedItemPx) * expandProgress
                     val radius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
                     drawRoundRect(
-                        color = Color.White.copy(alpha = 0.16f),
+                        color = themePreset.accentColor,
                         size = Size(itemWidth, size.height),
                         cornerRadius = radius,
                     )
-                    drawRoundRect(
-                        color = Color.White.copy(alpha = 0.90f),
-                        size = Size(itemWidth, size.height),
-                        cornerRadius = radius,
-                        style = Stroke(width = 1.5.dp.toPx()),
-                    )
+                    if (isFocused) {
+                        drawRoundRect(
+                            color = themePreset.textColor,
+                            size = Size(itemWidth, size.height),
+                            cornerRadius = radius,
+                            style = Stroke(width = 4.dp.toPx()),
+                        )
+                    }
                 }
             }
             .onFocusChanged { isFocused = it.isFocused }
@@ -252,24 +253,12 @@ private fun RailNavItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Start,
     ) {
-        // Small cyan indicator for the active page
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(18.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(accentColor),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-        } else {
-            Spacer(modifier = Modifier.width(2.dp))
-        }
+        Spacer(modifier = Modifier.width(2.dp))
 
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (selected) accentColor else Color.White,
+            tint = contentTint,
             modifier = Modifier.size(20.dp),
         )
 
@@ -277,7 +266,7 @@ private fun RailNavItem(
             Spacer(modifier = Modifier.width(12.dp))
             Text(
                 text = label,
-                color = Color.White,
+                color = contentTint,
                 fontSize = 13.sp,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 maxLines = 1,

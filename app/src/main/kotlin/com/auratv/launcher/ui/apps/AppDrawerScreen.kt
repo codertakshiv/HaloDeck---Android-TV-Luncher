@@ -108,7 +108,7 @@ fun AppDrawerScreen(
         ) {
             Text(
                 text = if (favoritesOnly) "Favorites (${filteredApps.size})" else "${selectedFilter.label} (${filteredApps.size})",
-                color = Color.White,
+                color = uiState.activeTheme.textColor,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Medium,
             )
@@ -121,25 +121,25 @@ fun AppDrawerScreen(
                         onClick = { selectedFilter = filter },
                         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (isSelected) uiState.activeTheme.accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.08f),
+                            containerColor = if (isSelected) uiState.activeTheme.accentColor else uiState.activeTheme.cardFillColor,
                             focusedContainerColor = uiState.activeTheme.accentColor,
-                            contentColor = Color.White,
-                            focusedContentColor = Color(0xFF06101A),
+                            contentColor = if (isSelected) uiState.activeTheme.onAccentColor else uiState.activeTheme.textColor,
+                            focusedContentColor = uiState.activeTheme.onAccentColor,
                         ),
                         border = ClickableSurfaceDefaults.border(
                             border = Border(
                                 border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) uiState.activeTheme.accentColor else Color.White.copy(alpha = 0.14f),
+                                    1.5.dp,
+                                    if (isSelected) uiState.activeTheme.accentColor else uiState.activeTheme.cardBorderColor,
                                 ),
                                 shape = RoundedCornerShape(50),
                             ),
                             focusedBorder = Border(
-                                border = BorderStroke(2.dp, Color.White),
+                                border = BorderStroke(4.dp, uiState.activeTheme.textColor),
                                 shape = RoundedCornerShape(50),
                             ),
                         ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
                     ) {
                         Text(
                             text = filter.label,
