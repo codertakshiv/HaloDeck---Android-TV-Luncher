@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +58,11 @@ import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AutoWallpaperMode
+import com.auratv.launcher.data.DateFormatOption
+import com.auratv.launcher.data.LiquidGlassQuality
+import com.auratv.launcher.data.NavigationPerformanceMode
 import com.auratv.launcher.data.PerformancePreset
+import com.auratv.launcher.data.SupportedTimeZones
 import com.auratv.launcher.data.ThemePreset
 import com.auratv.launcher.data.ThemePresets
 import com.auratv.launcher.data.WallpaperAsset
@@ -233,6 +239,27 @@ fun CustomizeScreen(
             }
         }
 
+        // Navigation Performance Mode
+        item {
+            SectionLabel("Navigation Performance Mode")
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                NavigationPerformanceMode.entries.forEach { mode ->
+                    ToggleSettingCard(
+                        title = mode.label,
+                        subtitle = if (mode.focusDurationMs == 0) "0ms • Immediate highlight" else "${mode.focusDurationMs}ms • ${mode.focusScale}x scale",
+                        checked = prefs.navigationPerformanceMode == mode,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setNavigationPerformanceMode(mode) },
+                    )
+                }
+            }
+        }
+
         // Performance Presets
         item {
             SectionLabel("Performance & Animation Quality")
@@ -249,6 +276,60 @@ fun CustomizeScreen(
                         themePreset = activeTheme,
                         modifier = Modifier.weight(1f),
                         onClick = { viewModel.setPerformancePreset(preset) },
+                    )
+                }
+            }
+        }
+
+        // Liquid Glass Quality & Optical Controls
+        item {
+            SectionLabel("Liquid Glass Optical Quality & Tuning")
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LiquidGlassQuality.entries.forEach { quality ->
+                        ToggleSettingCard(
+                            title = "Liquid: ${quality.label}",
+                            subtitle = if (quality.useShader) "AGSL optical refraction" else "Lightweight glass",
+                            checked = prefs.liquidGlassQuality == quality,
+                            themePreset = activeTheme,
+                            modifier = Modifier.weight(1f),
+                            onClick = { viewModel.setLiquidGlassQuality(quality) },
+                        )
+                    }
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StepperSettingCard(
+                        title = "Refraction",
+                        valueText = "${(prefs.liquidRefraction * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setLiquidRefraction(prefs.liquidRefraction - 0.1f) },
+                        onIncrease = { viewModel.setLiquidRefraction(prefs.liquidRefraction + 0.1f) },
+                    )
+                    StepperSettingCard(
+                        title = "Edge Curvature",
+                        valueText = "${(prefs.liquidEdgeCurvature * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setLiquidEdgeCurvature(prefs.liquidEdgeCurvature - 0.1f) },
+                        onIncrease = { viewModel.setLiquidEdgeCurvature(prefs.liquidEdgeCurvature + 0.1f) },
+                    )
+                    StepperSettingCard(
+                        title = "Reflection",
+                        valueText = "${(prefs.liquidReflection * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setLiquidReflection(prefs.liquidReflection - 0.1f) },
+                        onIncrease = { viewModel.setLiquidReflection(prefs.liquidReflection + 0.1f) },
+                    )
+                    StepperSettingCard(
+                        title = "Specular",
+                        valueText = "${(prefs.liquidSpecular * 100).roundToInt()}%",
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onDecrease = { viewModel.setLiquidSpecular(prefs.liquidSpecular - 0.1f) },
+                        onIncrease = { viewModel.setLiquidSpecular(prefs.liquidSpecular + 0.1f) },
                     )
                 }
             }
@@ -411,14 +492,6 @@ fun CustomizeScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { viewModel.setKeepSidebarCollapsed(!prefs.keepSidebarCollapsed) },
                     )
-                    ToggleSettingCard(
-                        title = "24-Hour Clock",
-                        subtitle = if (prefs.use24HourClock) "21:30 format" else "9:30 PM format",
-                        checked = prefs.use24HourClock,
-                        themePreset = activeTheme,
-                        modifier = Modifier.weight(1f),
-                        onClick = { viewModel.setUse24HourClock(!prefs.use24HourClock) },
-                    )
                     ActionButtonCard(
                         title = "Set HaloDeck as Default Home",
                         subtitle = "Open Android Home settings",
@@ -427,6 +500,124 @@ fun CustomizeScreen(
                         modifier = Modifier.weight(1f),
                         onClick = { viewModel.openHomeLauncherSettings() },
                     )
+                }
+            }
+        }
+
+        // Date & Time Settings
+        item {
+            SectionLabel("Date, Time & SNTP Synchronization")
+            Spacer(modifier = Modifier.height(10.dp))
+            val sync = uiState.timeSyncStatus
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column {
+                        Text(
+                            text = sync.statusMessage,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Last sync: ${sync.lastSyncLabel} • System Auto-Time: ${if (sync.systemAutoTimeEnabled) "ON" else "OFF"}",
+                            color = Color.White.copy(alpha = 0.65f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SimpleChip(
+                            label = "Sync Now",
+                            selected = true,
+                            themePreset = activeTheme,
+                            onClick = { viewModel.syncTimeNow() },
+                        )
+                        SimpleChip(
+                            label = "System Date & Time",
+                            selected = false,
+                            themePreset = activeTheme,
+                            onClick = { viewModel.openSystemDateSettings() },
+                        )
+                    }
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToggleSettingCard(
+                        title = "Automatic Network Time",
+                        subtitle = if (prefs.autoTimeSync) "SNTP offset correction active" else "Using raw device clock",
+                        checked = prefs.autoTimeSync,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setAutoTimeSync(!prefs.autoTimeSync) },
+                    )
+                    ToggleSettingCard(
+                        title = "Automatic Time Zone",
+                        subtitle = if (prefs.autoTimeZone) "Follows Android system zone" else "Manual: ${prefs.manualTimeZoneId}",
+                        checked = prefs.autoTimeZone,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setAutoTimeZone(!prefs.autoTimeZone) },
+                    )
+                    ToggleSettingCard(
+                        title = "24-Hour Clock",
+                        subtitle = if (prefs.use24HourClock) "21:30 format" else "9:30 PM format",
+                        checked = prefs.use24HourClock,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setUse24HourClock(!prefs.use24HourClock) },
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ToggleSettingCard(
+                        title = "Show Clock",
+                        subtitle = if (prefs.showClock) "Visible in status bar" else "Hidden",
+                        checked = prefs.showClock,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setShowClock(!prefs.showClock) },
+                    )
+                    ToggleSettingCard(
+                        title = "Show Seconds",
+                        subtitle = if (prefs.showSeconds) "12:30:45" else "12:30",
+                        checked = prefs.showSeconds,
+                        themePreset = activeTheme,
+                        modifier = Modifier.weight(1f),
+                        onClick = { viewModel.setShowSeconds(!prefs.showSeconds) },
+                    )
+                }
+
+                SectionLabel("Date Format")
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(DateFormatOption.entries, key = { it.name }) { opt ->
+                        SimpleChip(
+                            label = opt.label,
+                            selected = prefs.dateFormatOption == opt,
+                            themePreset = activeTheme,
+                            onClick = { viewModel.setDateFormatOption(opt) },
+                        )
+                    }
+                }
+
+                if (!prefs.autoTimeZone) {
+                    SectionLabel("Manual Time Zone")
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(SupportedTimeZones.all, key = { it.first }) { (zoneId, zoneLabel) ->
+                            SimpleChip(
+                                label = zoneLabel,
+                                selected = prefs.manualTimeZoneId == zoneId,
+                                themePreset = activeTheme,
+                                onClick = { viewModel.setManualTimeZoneId(zoneId) },
+                            )
+                        }
+                    }
                 }
             }
         }

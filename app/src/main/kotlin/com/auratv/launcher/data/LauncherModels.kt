@@ -155,6 +155,37 @@ enum class AutoWallpaperMode(val label: String) {
     DAY_NIGHT("Day / Night Schedule"),
 }
 
+enum class DateFormatOption(val label: String, val pattern: String) {
+    FULL_DAY_MONTH_YEAR("9 October 2026", "d MMMM yyyy"),
+    SHORT_MONTH_DAY("Fri, Oct 9", "EEE, MMM d"),
+    NUMERIC_DMY("09/10/2026", "dd/MM/yyyy"),
+    NUMERIC_MDY("10/09/2026", "MM/dd/yyyy"),
+}
+
+enum class NavigationPerformanceMode(
+    val label: String,
+    val focusDurationMs: Int,
+    val focusScale: Float,
+    val pageTransitionMs: Int,
+    val sidebarTransitionMs: Int,
+) {
+    INSTANT("Instant", 0, 1.0f, 0, 0),
+    SMOOTH("Smooth", 110, 1.025f, 140, 150),
+    CINEMATIC("Cinematic", 170, 1.04f, 180, 170),
+}
+
+enum class LiquidGlassQuality(
+    val label: String,
+    val useShader: Boolean,
+    val refraction: Float,
+    val reflection: Float,
+    val specular: Float,
+) {
+    LITE("Lite", false, 0.0f, 0.25f, 0.20f),
+    BALANCED("Balanced", true, 0.45f, 0.55f, 0.50f),
+    ULTRA("Ultra", true, 0.85f, 0.85f, 0.80f),
+}
+
 enum class PerformancePreset(
     val label: String,
     val animDurationMs: Int,
@@ -198,11 +229,12 @@ data class LauncherPreferences(
     val darkThemeWallpaperId: String = "midnight_lake",
     val brightThemeWallpaperId: String = "ocean_reef",
     val autoWallpaperMode: AutoWallpaperMode = AutoWallpaperMode.OFF,
+    val navigationPerformanceMode: NavigationPerformanceMode = NavigationPerformanceMode.SMOOTH,
     val performancePreset: PerformancePreset = PerformancePreset.BALANCED,
     val appCardStyle: AppCardStyle = AppCardStyle.ORIGINAL_BANNERS,
     val customWallpaperUri: String? = null,
     val customVideoUri: String? = null,
-    val blurAmount: Float = 0.25f,
+    val blurAmount: Float = 0.0f,
     val dimAmount: Float = 0.15f,
     val wallpaperBrightness: Float = 1.0f,
     val wallpaperSaturation: Float = 1.0f,
@@ -214,10 +246,15 @@ data class LauncherPreferences(
     val borderThicknessDp: Float = 1.0f,
     val innerHighlightIntensity: Float = 0.0f,
     val shadowIntensity: Float = 0.0f,
-    val focusGlowIntensity: Float = 0.45f,
-    val focusScale: Float = 1.04f,
-    val animationDurationMs: Int = 175,
-    val wallpaperTransitionMs: Int = 400,
+    val focusGlowIntensity: Float = 0.0f,
+    val focusScale: Float = 1.025f,
+    val animationDurationMs: Int = 110,
+    val wallpaperTransitionMs: Int = 300,
+    val liquidGlassQuality: LiquidGlassQuality = LiquidGlassQuality.LITE,
+    val liquidRefraction: Float = 0.45f,
+    val liquidEdgeCurvature: Float = 0.50f,
+    val liquidReflection: Float = 0.55f,
+    val liquidSpecular: Float = 0.50f,
     val cornerRadiusDp: Int = 20,
     val gridColumns: Int = 5,
     val gridSpacingDp: Int = 16,
@@ -228,6 +265,12 @@ data class LauncherPreferences(
     val accentColorOverride: Long? = null,
     val focusColorOverride: Long? = null,
     val use24HourClock: Boolean = false,
+    val autoTimeSync: Boolean = true,
+    val autoTimeZone: Boolean = true,
+    val manualTimeZoneId: String = "Asia/Kolkata",
+    val showClock: Boolean = true,
+    val showSeconds: Boolean = false,
+    val dateFormatOption: DateFormatOption = DateFormatOption.FULL_DAY_MONTH_YEAR,
     val showWidgets: Boolean = true,
     val hideSidebar: Boolean = false,
     val keepSidebarCollapsed: Boolean = false,

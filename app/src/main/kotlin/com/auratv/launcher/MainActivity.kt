@@ -9,6 +9,7 @@ import androidx.activity.viewModels
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
@@ -65,6 +69,10 @@ class MainActivity : ComponentActivity() {
             val prefs = uiState.preferences
             val theme = uiState.activeTheme
             val homeGridState = rememberLazyGridState()
+            val appsGridState = rememberLazyGridState()
+            val favGridState = rememberLazyGridState()
+            var isSidebarExpanded by remember { mutableStateOf(false) }
+            val contentFocusRequester = remember { FocusRequester() }
 
             BackHandler(
                 enabled = uiState.previewWallpaperId != null ||
@@ -151,21 +159,24 @@ class MainActivity : ComponentActivity() {
                                 .fillMaxSize()
                                 .padding(start = startPadding, end = 20.dp, top = 16.dp, bottom = 16.dp),
                         ) {
+                            val clockStatus by viewModel.clockStatus.collectAsStateWithLifecycle()
                             DashboardHeader(
                                 showWidgets = prefs.showWidgets,
-                                systemStatus = uiState.systemStatus,
+                                showClock = prefs.showClock,
+                                systemStatus = clockStatus,
                                 themePreset = theme,
                                 onToggleWidgets = { viewModel.selectTab(LauncherTab.WIDGETS) },
                                 onOpenWifiSettings = viewModel::openWifiSettings,
                                 onOpenSystemSettings = viewModel::openSystemSettings,
                             )
 
-                            val isPerf = prefs.performancePreset == PerformancePreset.PERFORMANCE || prefs.performanceMode
-                            val animMs = if (isPerf) 60 else prefs.animationDurationMs.coerceIn(80, 240)
+                            val navPerf = prefs.navigationPerformanceMode
                             Crossfade(
                                 targetState = uiState.activeTab,
-                                animationSpec = tween(durationMillis = animMs),
-                                modifier = Modifier.weight(1f),
+                                animationSpec = tween(durationMillis = navPerf.pageTransitionMs),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(contentFocusRequester),
                                 label = "launcher_tab",
                             ) { tab ->
                                 when (tab) {
@@ -184,6 +195,7 @@ class MainActivity : ComponentActivity() {
                                     LauncherTab.APPS -> AppDrawerScreen(
                                         uiState = uiState,
                                         favoritesOnly = false,
+                                        gridState = appsGridState,
                                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                                         onOpenAppMenu = viewModel::openAppMenu,
                                     )
@@ -191,6 +203,7 @@ class MainActivity : ComponentActivity() {
                                     LauncherTab.FAVORITES -> AppDrawerScreen(
                                         uiState = uiState,
                                         favoritesOnly = true,
+                                        gridState = favGridState,
                                         onLaunchApp = { viewModel.launchApp(it.packageName) },
                                         onOpenAppMenu = viewModel::openAppMenu,
                                     )
@@ -214,7 +227,17 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // Floating overlay sidebar (never resizes or shifts the app grid)
+                        // Subtle dimming overlay over main content when expanded sidebar is active
+                        if (isSidebarExpanded) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .zIndex(10f)
+                                    .background(Color.Black.copy(alpha = 0.48f))
+                            )
+                        }
+
+                        // Floating overlay sidebar rendered above all other elements
                         if (!prefs.hideSidebar) {
                             SideNavRail(
                                 activeTab = uiState.activeTab,
@@ -223,8 +246,11 @@ class MainActivity : ComponentActivity() {
                                 isBrightWallpaper = uiState.isBrightWallpaper,
                                 onSelectTab = viewModel::selectTab,
                                 onOpenSystemSettings = viewModel::openSystemSettings,
+                                onExpandedChanged = { isSidebarExpanded = it },
+                                onMoveRightToContent = { runCatching { contentFocusRequester.requestFocus() } },
                                 modifier = Modifier
                                     .align(Alignment.CenterStart)
+                                    .zIndex(20f)
                                     .padding(top = 16.dp, bottom = 16.dp),
                             )
                         }
@@ -255,6 +281,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.refreshChannels()
+        viewModel.syncTimeNow()
     }
 }
 

@@ -28,6 +28,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         val DARK_THEME_WALLPAPER_ID = stringPreferencesKey("dark_theme_wallpaper_id")
         val BRIGHT_THEME_WALLPAPER_ID = stringPreferencesKey("bright_theme_wallpaper_id")
         val AUTO_WALLPAPER_MODE = stringPreferencesKey("auto_wallpaper_mode")
+        val NAVIGATION_PERF_MODE = stringPreferencesKey("navigation_perf_mode")
         val PERFORMANCE_PRESET = stringPreferencesKey("performance_preset")
         val APP_CARD_STYLE = stringPreferencesKey("app_card_style")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
@@ -48,6 +49,11 @@ class LauncherPreferencesRepository(private val context: Context) {
         val FOCUS_SCALE = floatPreferencesKey("focus_scale")
         val ANIMATION_DURATION_MS = intPreferencesKey("animation_duration_ms")
         val WALLPAPER_TRANSITION_MS = intPreferencesKey("wallpaper_transition_ms")
+        val LIQUID_GLASS_QUALITY = stringPreferencesKey("liquid_glass_quality")
+        val LIQUID_REFRACTION = floatPreferencesKey("liquid_refraction")
+        val LIQUID_EDGE_CURVATURE = floatPreferencesKey("liquid_edge_curvature")
+        val LIQUID_REFLECTION = floatPreferencesKey("liquid_reflection")
+        val LIQUID_SPECULAR = floatPreferencesKey("liquid_specular")
         val CORNER_RADIUS_DP = intPreferencesKey("corner_radius_dp")
         val GRID_COLUMNS = intPreferencesKey("grid_columns")
         val GRID_SPACING_DP = intPreferencesKey("grid_spacing_dp")
@@ -58,6 +64,12 @@ class LauncherPreferencesRepository(private val context: Context) {
         val ACCENT_COLOR_OVERRIDE = longPreferencesKey("accent_color_override")
         val FOCUS_COLOR_OVERRIDE = longPreferencesKey("focus_color_override")
         val USE_24H_CLOCK = booleanPreferencesKey("use_24h_clock")
+        val AUTO_TIME_SYNC = booleanPreferencesKey("auto_time_sync")
+        val AUTO_TIME_ZONE = booleanPreferencesKey("auto_time_zone")
+        val MANUAL_TIME_ZONE_ID = stringPreferencesKey("manual_time_zone_id")
+        val SHOW_CLOCK = booleanPreferencesKey("show_clock")
+        val SHOW_SECONDS = booleanPreferencesKey("show_seconds")
+        val DATE_FORMAT_OPTION = stringPreferencesKey("date_format_option")
         val SHOW_WIDGETS = booleanPreferencesKey("show_widgets")
         val HIDE_SIDEBAR = booleanPreferencesKey("hide_sidebar")
         val KEEP_SIDEBAR_COLLAPSED = booleanPreferencesKey("keep_sidebar_collapsed")
@@ -85,9 +97,21 @@ class LauncherPreferencesRepository(private val context: Context) {
             AutoWallpaperMode.valueOf(prefs[Keys.AUTO_WALLPAPER_MODE] ?: AutoWallpaperMode.OFF.name)
         }.getOrDefault(AutoWallpaperMode.OFF)
 
+        val navPerfMode = runCatching {
+            NavigationPerformanceMode.valueOf(prefs[Keys.NAVIGATION_PERF_MODE] ?: NavigationPerformanceMode.SMOOTH.name)
+        }.getOrDefault(NavigationPerformanceMode.SMOOTH)
+
         val perfPreset = runCatching {
             PerformancePreset.valueOf(prefs[Keys.PERFORMANCE_PRESET] ?: PerformancePreset.BALANCED.name)
         }.getOrDefault(PerformancePreset.BALANCED)
+
+        val liquidQuality = runCatching {
+            LiquidGlassQuality.valueOf(prefs[Keys.LIQUID_GLASS_QUALITY] ?: LiquidGlassQuality.BALANCED.name)
+        }.getOrDefault(LiquidGlassQuality.BALANCED)
+
+        val dateFormatOption = runCatching {
+            DateFormatOption.valueOf(prefs[Keys.DATE_FORMAT_OPTION] ?: DateFormatOption.FULL_DAY_MONTH_YEAR.name)
+        }.getOrDefault(DateFormatOption.FULL_DAY_MONTH_YEAR)
 
         val appCardStyle = runCatching {
             AppCardStyle.valueOf(prefs[Keys.APP_CARD_STYLE] ?: AppCardStyle.ORIGINAL_BANNERS.name)
@@ -102,11 +126,12 @@ class LauncherPreferencesRepository(private val context: Context) {
             darkThemeWallpaperId = prefs[Keys.DARK_THEME_WALLPAPER_ID] ?: "midnight_lake",
             brightThemeWallpaperId = prefs[Keys.BRIGHT_THEME_WALLPAPER_ID] ?: "ocean_reef",
             autoWallpaperMode = autoWallpaperMode,
+            navigationPerformanceMode = navPerfMode,
             performancePreset = perfPreset,
             appCardStyle = appCardStyle,
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI]?.takeIf { it.isNotBlank() },
             customVideoUri = prefs[Keys.CUSTOM_VIDEO_URI]?.takeIf { it.isNotBlank() },
-            blurAmount = prefs[Keys.BLUR_AMOUNT] ?: 0.25f,
+            blurAmount = prefs[Keys.BLUR_AMOUNT] ?: 0.0f,
             dimAmount = prefs[Keys.DIM_AMOUNT] ?: 0.15f,
             wallpaperBrightness = prefs[Keys.WALLPAPER_BRIGHTNESS] ?: 1.0f,
             wallpaperSaturation = prefs[Keys.WALLPAPER_SATURATION] ?: 1.0f,
@@ -118,10 +143,15 @@ class LauncherPreferencesRepository(private val context: Context) {
             borderThicknessDp = prefs[Keys.BORDER_THICKNESS_DP] ?: 1.0f,
             innerHighlightIntensity = prefs[Keys.INNER_HIGHLIGHT_INTENSITY] ?: 0.0f,
             shadowIntensity = prefs[Keys.SHADOW_INTENSITY] ?: 0.0f,
-            focusGlowIntensity = prefs[Keys.FOCUS_GLOW_INTENSITY] ?: 0.45f,
-            focusScale = prefs[Keys.FOCUS_SCALE] ?: 1.04f,
-            animationDurationMs = prefs[Keys.ANIMATION_DURATION_MS] ?: 175,
-            wallpaperTransitionMs = prefs[Keys.WALLPAPER_TRANSITION_MS] ?: 400,
+            focusGlowIntensity = prefs[Keys.FOCUS_GLOW_INTENSITY] ?: 0.0f,
+            focusScale = prefs[Keys.FOCUS_SCALE] ?: 1.025f,
+            animationDurationMs = prefs[Keys.ANIMATION_DURATION_MS] ?: 110,
+            wallpaperTransitionMs = prefs[Keys.WALLPAPER_TRANSITION_MS] ?: 300,
+            liquidGlassQuality = liquidQuality,
+            liquidRefraction = prefs[Keys.LIQUID_REFRACTION] ?: 0.45f,
+            liquidEdgeCurvature = prefs[Keys.LIQUID_EDGE_CURVATURE] ?: 0.50f,
+            liquidReflection = prefs[Keys.LIQUID_REFLECTION] ?: 0.55f,
+            liquidSpecular = prefs[Keys.LIQUID_SPECULAR] ?: 0.50f,
             cornerRadiusDp = prefs[Keys.CORNER_RADIUS_DP] ?: 20,
             gridColumns = prefs[Keys.GRID_COLUMNS] ?: 5,
             gridSpacingDp = prefs[Keys.GRID_SPACING_DP] ?: 16,
@@ -132,6 +162,12 @@ class LauncherPreferencesRepository(private val context: Context) {
             accentColorOverride = prefs[Keys.ACCENT_COLOR_OVERRIDE],
             focusColorOverride = prefs[Keys.FOCUS_COLOR_OVERRIDE],
             use24HourClock = prefs[Keys.USE_24H_CLOCK] ?: false,
+            autoTimeSync = prefs[Keys.AUTO_TIME_SYNC] ?: true,
+            autoTimeZone = prefs[Keys.AUTO_TIME_ZONE] ?: true,
+            manualTimeZoneId = prefs[Keys.MANUAL_TIME_ZONE_ID] ?: "Asia/Kolkata",
+            showClock = prefs[Keys.SHOW_CLOCK] ?: true,
+            showSeconds = prefs[Keys.SHOW_SECONDS] ?: false,
+            dateFormatOption = dateFormatOption,
             showWidgets = prefs[Keys.SHOW_WIDGETS] ?: true,
             hideSidebar = prefs[Keys.HIDE_SIDEBAR] ?: false,
             keepSidebarCollapsed = prefs[Keys.KEEP_SIDEBAR_COLLAPSED] ?: false,
@@ -238,6 +274,14 @@ class LauncherPreferencesRepository(private val context: Context) {
         context.launcherDataStore.edit { it[Keys.AUTO_WALLPAPER_MODE] = mode.name }
     }
 
+    suspend fun setNavigationPerformanceMode(mode: NavigationPerformanceMode) {
+        context.launcherDataStore.edit {
+            it[Keys.NAVIGATION_PERF_MODE] = mode.name
+            it[Keys.ANIMATION_DURATION_MS] = mode.focusDurationMs
+            it[Keys.FOCUS_SCALE] = mode.focusScale
+        }
+    }
+
     suspend fun setPerformancePreset(preset: PerformancePreset) {
         context.launcherDataStore.edit {
             it[Keys.PERFORMANCE_PRESET] = preset.name
@@ -296,6 +340,18 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setFocusScale(v: Float) = editFloat(Keys.FOCUS_SCALE, v.coerceIn(1.01f, 1.08f))
     suspend fun setAnimationDurationMs(v: Int) = editInt(Keys.ANIMATION_DURATION_MS, v.coerceIn(50, 350))
     suspend fun setWallpaperTransitionMs(v: Int) = editInt(Keys.WALLPAPER_TRANSITION_MS, v.coerceIn(100, 800))
+    suspend fun setLiquidGlassQuality(quality: LiquidGlassQuality) {
+        context.launcherDataStore.edit {
+            it[Keys.LIQUID_GLASS_QUALITY] = quality.name
+            it[Keys.LIQUID_REFRACTION] = quality.refraction
+            it[Keys.LIQUID_REFLECTION] = quality.reflection
+            it[Keys.LIQUID_SPECULAR] = quality.specular
+        }
+    }
+    suspend fun setLiquidRefraction(v: Float) = editFloat(Keys.LIQUID_REFRACTION, v.coerceIn(0f, 1f))
+    suspend fun setLiquidEdgeCurvature(v: Float) = editFloat(Keys.LIQUID_EDGE_CURVATURE, v.coerceIn(0.1f, 1f))
+    suspend fun setLiquidReflection(v: Float) = editFloat(Keys.LIQUID_REFLECTION, v.coerceIn(0f, 1f))
+    suspend fun setLiquidSpecular(v: Float) = editFloat(Keys.LIQUID_SPECULAR, v.coerceIn(0f, 1f))
     suspend fun setCornerRadiusDp(v: Int) = editInt(Keys.CORNER_RADIUS_DP, v.coerceIn(6, 28))
     suspend fun setGridColumns(v: Int) = editInt(Keys.GRID_COLUMNS, v.coerceIn(3, 6))
     suspend fun setGridSpacingDp(v: Int) = editInt(Keys.GRID_SPACING_DP, v.coerceIn(8, 24))
@@ -304,6 +360,16 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setFontScale(v: Float) = editFloat(Keys.FONT_SCALE, v.coerceIn(0.85f, 1.25f))
     suspend fun setAnimationSpeed(v: Float) = editFloat(Keys.ANIMATION_SPEED, v.coerceIn(0.5f, 1.5f))
     suspend fun setUse24HourClock(v: Boolean) = editBool(Keys.USE_24H_CLOCK, v)
+    suspend fun setAutoTimeSync(v: Boolean) = editBool(Keys.AUTO_TIME_SYNC, v)
+    suspend fun setAutoTimeZone(v: Boolean) = editBool(Keys.AUTO_TIME_ZONE, v)
+    suspend fun setManualTimeZoneId(id: String) {
+        context.launcherDataStore.edit { it[Keys.MANUAL_TIME_ZONE_ID] = id }
+    }
+    suspend fun setShowClock(v: Boolean) = editBool(Keys.SHOW_CLOCK, v)
+    suspend fun setShowSeconds(v: Boolean) = editBool(Keys.SHOW_SECONDS, v)
+    suspend fun setDateFormatOption(option: DateFormatOption) {
+        context.launcherDataStore.edit { it[Keys.DATE_FORMAT_OPTION] = option.name }
+    }
     suspend fun setShowWidgets(v: Boolean) = editBool(Keys.SHOW_WIDGETS, v)
     suspend fun setHideSidebar(v: Boolean) = editBool(Keys.HIDE_SIDEBAR, v)
     suspend fun setKeepSidebarCollapsed(v: Boolean) = editBool(Keys.KEEP_SIDEBAR_COLLAPSED, v)

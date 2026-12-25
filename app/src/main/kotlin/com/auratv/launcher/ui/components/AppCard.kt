@@ -1,8 +1,14 @@
 package com.auratv.launcher.ui.components
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -57,10 +63,11 @@ import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppIconCache
 import com.auratv.launcher.data.AppInfo
 import com.auratv.launcher.data.LauncherPreferences
+import com.auratv.launcher.data.NavigationPerformanceMode
 import com.auratv.launcher.data.ThemePreset
 import com.auratv.launcher.data.TvProgramItem
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun AppCard(
     app: AppInfo,
@@ -96,7 +103,14 @@ fun AppCard(
         }
     }
 
-    val focusVisuals = rememberFocusVisualState(isFocused = isFocused, preferences = preferences)
+    val navMode = preferences.navigationPerformanceMode
+    val targetScale = if (isFocused) navMode.focusScale else 1.0f
+    val animScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = tween(durationMillis = navMode.focusDurationMs, easing = FastOutSlowInEasing),
+        label = "card_scale",
+    )
+
     val shape = RoundedCornerShape(preferences.cornerRadiusDp.dp)
     val adaptiveTint = if (isBrightWallpaper) Color(0xFF0A1420) else Color(preferences.glassTintHex)
     val baseAlpha = if (isBrightWallpaper) {
@@ -105,105 +119,105 @@ fun AppCard(
         preferences.cardTransparency.coerceIn(0.08f, 0.75f)
     }
 
+    val borderStroke = if (isFocused) {
+        BorderStroke(2.dp, themePreset.focusBorderColor)
+    } else {
+        BorderStroke(
+            width = preferences.borderThicknessDp.dp,
+            color = Color.White.copy(alpha = preferences.borderOpacity.coerceIn(0.06f, 0.40f)),
+        )
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
             .zIndex(if (isFocused) 1f else 0f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            onClick = onClick,
-            onLongClick = onLongClick,
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
                 .graphicsLayer {
-                    scaleX = focusVisuals.scale
-                    scaleY = focusVisuals.scale
+                    scaleX = animScale
+                    scaleY = animScale
                 }
+                .clip(shape)
+                .background(adaptiveTint.copy(alpha = if (isFocused) (baseAlpha + 0.08f).coerceAtMost(0.85f) else baseAlpha))
+                .border(borderStroke, shape)
                 .onFocusChanged {
                     isFocused = it.isFocused
                     if (it.isFocused) onFocused()
                 }
+                .focusable()
                 .onKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyUp && event.key == Key.Menu) {
-                        onLongClick()
-                        true
+                    if (event.type == KeyEventType.KeyUp) {
+                        when (event.key) {
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> {
+                                onClick()
+                                true
+                            }
+                            Key.Menu -> {
+                                onLongClick()
+                                true
+                            }
+                            else -> false
+                        }
                     } else {
                         false
                     }
-                },
-            shape = ClickableSurfaceDefaults.shape(shape = shape),
-            colors = ClickableSurfaceDefaults.colors(
-                containerColor = adaptiveTint.copy(alpha = baseAlpha),
-                focusedContainerColor = adaptiveTint.copy(alpha = (baseAlpha + 0.08f).coerceAtMost(0.85f)),
-            ),
-            border = ClickableSurfaceDefaults.border(
-                border = Border(
-                    border = BorderStroke(
-                        width = preferences.borderThicknessDp.dp,
-                        color = Color.White.copy(alpha = preferences.borderOpacity.coerceIn(0.06f, 0.40f)),
-                    ),
-                    shape = shape,
-                ),
-                focusedBorder = Border(
-                    border = BorderStroke(
-                        width = 2.dp,
-                        color = themePreset.focusBorderColor.copy(alpha = focusVisuals.borderAlpha.coerceAtLeast(0.85f)),
-                    ),
-                    shape = shape,
-                ),
-            ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.0f),
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                val bBmp = if (useBannerMode) bannerBitmap else null
-                val iBmp = iconBitmap
-                if (bBmp != null) {
-                    Image(
-                        bitmap = bBmp,
-                        contentDescription = app.label,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (iBmp != null) {
-                            Image(
-                                bitmap = iBmp,
-                                contentDescription = app.label,
-                                modifier = Modifier.size(54.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Tv,
-                                contentDescription = app.label,
-                                tint = Color.White.copy(alpha = 0.80f),
-                                modifier = Modifier.size(40.dp),
-                            )
-                        }
-                    }
                 }
-
-                if (isPinned) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(4.dp),
-                    ) {
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ),
+        ) {
+            val bBmp = if (useBannerMode) bannerBitmap else null
+            val iBmp = iconBitmap
+            if (bBmp != null) {
+                Image(
+                    bitmap = bBmp,
+                    contentDescription = app.label,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (iBmp != null) {
+                        Image(
+                            bitmap = iBmp,
+                            contentDescription = app.label,
+                            modifier = Modifier.size(54.dp),
+                        )
+                    } else {
                         Icon(
-                            imageVector = Icons.Rounded.Star,
-                            contentDescription = "Pinned",
-                            tint = themePreset.accentColor,
-                            modifier = Modifier.size(11.dp),
+                            imageVector = Icons.Rounded.Tv,
+                            contentDescription = app.label,
+                            tint = Color.White.copy(alpha = 0.80f),
+                            modifier = Modifier.size(40.dp),
                         )
                     }
+                }
+            }
+
+            if (isPinned) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Star,
+                        contentDescription = "Pinned",
+                        tint = themePreset.accentColor,
+                        modifier = Modifier.size(11.dp),
+                    )
                 }
             }
         }
@@ -266,7 +280,7 @@ fun ProgramCard(
                     shape = RoundedCornerShape(16.dp),
                 ),
             ),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 if (!program.posterUri.isNullOrBlank()) {

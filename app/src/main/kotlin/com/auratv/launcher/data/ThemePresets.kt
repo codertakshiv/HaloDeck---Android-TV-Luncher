@@ -22,6 +22,20 @@ object ThemePresets {
             focusBorderColor = Color(0xFFFACC15),
         ),
         ThemePreset(
+            id = "liquid_glass",
+            name = "Liquid Glass",
+            gradientColors = listOf(
+                Color(0xFF0B3B5B),
+                Color(0xFF135D88),
+                Color(0xFF1C4366),
+                Color(0xFF081B2C),
+            ),
+            accentColor = Color(0xFF38BDF8),
+            cardSurfaceColor = Color(0xFFFFFFFF),
+            panelSurfaceColor = Color(0xFF0C1E30),
+            focusBorderColor = Color(0xFFFACC15),
+        ),
+        ThemePreset(
             id = "glass",
             name = "Glass",
             gradientColors = listOf(

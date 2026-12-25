@@ -25,7 +25,7 @@ class WeatherRepository(private val context: Context) {
 
     private val cachePrefs = context.getSharedPreferences("halodeck_weather_cache", Context.MODE_PRIVATE)
 
-    fun loadCachedOrDefault(locationName: String): WeatherInfo {
+    fun loadCachedOrDefault(locationName: String, baseDate: LocalDate = LocalDate.now()): WeatherInfo {
         val cachedJson = cachePrefs.getString("last_weather_json", null)
         if (!cachedJson.isNullOrBlank()) {
             runCatching {
@@ -37,12 +37,11 @@ class WeatherRepository(private val context: Context) {
                 )
             }
         }
-        val today = LocalDate.now()
         val fmt = DateTimeFormatter.ofPattern("EEEE, d MMM", Locale.getDefault())
         val forecast = (1..5).map { offset ->
             ForecastDay(
                 temp = "--°C",
-                dateLabel = today.plusDays(offset.toLong()).format(fmt),
+                dateLabel = baseDate.plusDays(offset.toLong()).format(fmt),
                 weatherCode = 0,
             )
         }
@@ -53,8 +52,9 @@ class WeatherRepository(private val context: Context) {
         locationName: String,
         latitude: Double,
         longitude: Double,
+        baseDate: LocalDate = LocalDate.now(),
     ): WeatherInfo = withContext(Dispatchers.IO) {
-        val fallback = loadCachedOrDefault(locationName)
+        val fallback = loadCachedOrDefault(locationName, baseDate)
         runCatching {
             val url = URL(
                 "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude" +

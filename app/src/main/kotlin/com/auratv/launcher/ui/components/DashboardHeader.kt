@@ -43,6 +43,7 @@ import com.auratv.launcher.data.ThemePreset
 @Composable
 fun DashboardHeader(
     showWidgets: Boolean,
+    showClock: Boolean = true,
     systemStatus: SystemStatus,
     themePreset: ThemePreset,
     onToggleWidgets: () -> Unit,
@@ -127,29 +128,31 @@ fun DashboardHeader(
                 modifier = Modifier.size(18.dp),
             )
 
-            Spacer(modifier = Modifier.width(2.dp))
+            if (showClock) {
+                Spacer(modifier = Modifier.width(2.dp))
 
-            Text(
-                text = systemStatus.timeText.ifBlank { "--:--" },
-                color = Color.White,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+                Text(
+                    text = systemStatus.timeText.ifBlank { "--:--" },
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
 
-            Column(horizontalAlignment = Alignment.Start) {
-                Text(
-                    text = systemStatus.dayOfWeek,
-                    color = Color.White.copy(alpha = 0.90f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    lineHeight = 13.sp,
-                )
-                Text(
-                    text = systemStatus.dateText,
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                )
+                Column(horizontalAlignment = Alignment.Start) {
+                    Text(
+                        text = systemStatus.dayOfWeek,
+                        color = Color.White.copy(alpha = 0.90f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        lineHeight = 13.sp,
+                    )
+                    Text(
+                        text = systemStatus.dateText,
+                        color = Color.White.copy(alpha = 0.65f),
+                        fontSize = 11.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
             }
         }
     }

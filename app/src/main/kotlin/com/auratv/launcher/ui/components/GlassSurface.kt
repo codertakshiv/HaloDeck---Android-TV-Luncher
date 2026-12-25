@@ -26,6 +26,19 @@ fun GlassBox(
     tintColor: Color? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    if (preferences.themePresetId == "liquid_glass" && tintColor == null) {
+        LiquidGlassBox(
+            preferences = preferences,
+            modifier = modifier,
+            opacity = opacity,
+            isBrightWallpaper = isBrightWallpaper,
+            cornerRadius = cornerRadius,
+            shape = shape,
+            content = content,
+        )
+        return
+    }
+
     val adaptiveTint = tintColor ?: if (isBrightWallpaper) {
         Color(0xFF0A1420)
     } else {

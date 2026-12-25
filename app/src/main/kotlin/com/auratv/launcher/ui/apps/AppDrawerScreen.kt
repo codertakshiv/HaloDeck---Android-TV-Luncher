@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ private enum class AppFilter(val label: String) {
 fun AppDrawerScreen(
     uiState: LauncherUiState,
     favoritesOnly: Boolean = false,
+    gridState: LazyGridState = rememberLazyGridState(),
     onLaunchApp: (AppInfo) -> Unit,
     onOpenAppMenu: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
@@ -141,6 +144,7 @@ fun AppDrawerScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
+                state = gridState,
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
                 verticalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),

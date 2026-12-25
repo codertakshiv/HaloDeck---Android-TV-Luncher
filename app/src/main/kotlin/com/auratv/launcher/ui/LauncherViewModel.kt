@@ -10,16 +10,21 @@ import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppRepository
 import com.auratv.launcher.data.AutoWallpaperMode
 import com.auratv.launcher.data.DashboardWidgetType
+import com.auratv.launcher.data.DateFormatOption
 import com.auratv.launcher.data.GeoLocationResult
 import com.auratv.launcher.data.LauncherPreferences
 import com.auratv.launcher.data.LauncherPreferencesRepository
+import com.auratv.launcher.data.LiquidGlassQuality
 import com.auratv.launcher.data.MediaPlaybackState
 import com.auratv.launcher.data.MediaSessionRepository
+import com.auratv.launcher.data.NavigationPerformanceMode
 import com.auratv.launcher.data.PerformancePreset
 import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.SystemStatusRepository
 import com.auratv.launcher.data.ThemePreset
 import com.auratv.launcher.data.ThemePresets
+import com.auratv.launcher.data.TimeSyncRepository
+import com.auratv.launcher.data.TimeSyncStatus
 import com.auratv.launcher.data.TvChannelRow
 import com.auratv.launcher.data.TvChannelsRepository
 import com.auratv.launcher.data.TvProgramItem
@@ -29,11 +34,13 @@ import com.auratv.launcher.data.WeatherInfo
 import com.auratv.launcher.data.WeatherRepository
 import com.auratv.launcher.data.WidgetSize
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -66,6 +73,7 @@ data class LauncherUiState(
     val previewWallpaperId: String? = null,
     val isBrightWallpaper: Boolean = true,
     val isUsingDemoChannels: Boolean = false,
+    val timeSyncStatus: TimeSyncStatus = TimeSyncStatus(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -77,6 +85,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val statusRepo = SystemStatusRepository(application)
     private val weatherRepo = WeatherRepository(application)
     private val mediaRepo = MediaSessionRepository(application)
+    private val timeSyncRepo = TimeSyncRepository(application)
 
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
@@ -86,14 +95,40 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val realChannels = MutableStateFlow<List<TvChannelRow>>(emptyList())
     private val weatherFlow = MutableStateFlow(weatherRepo.loadCachedOrDefault("New Delhi"))
     private val citySearchResults = MutableStateFlow<List<GeoLocationResult>>(emptyList())
+    private val latestPrefs = MutableStateFlow(LauncherPreferences())
 
-    private val systemStatusFlow = prefsRepo.preferences
-        .map { it.use24HourClock }
+    // Isolated clock StateFlow so ticking never recomposes the entire Home/Apps grid
+    val clockStatus: StateFlow<SystemStatus> = prefsRepo.preferences
+        .map { listOf(it.use24HourClock, it.showSeconds, it.dateFormatOption, it.autoTimeSync, it.autoTimeZone, it.manualTimeZoneId) }
         .distinctUntilChanged()
-        .flatMapLatest { use24h -> statusRepo.observeStatus(use24h) }
+        .flatMapLatest {
+            statusRepo.observeStatus(
+                prefsProvider = { latestPrefs.value },
+                timeSyncRepo = timeSyncRepo,
+            )
+        }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = statusRepo.readCurrentStatus(LauncherPreferences(), timeSyncRepo),
+        )
 
     init {
         refreshChannels()
+        timeSyncRepo.registerListeners { syncTimeNow() }
+        viewModelScope.launch {
+            prefsRepo.preferences.collect { latestPrefs.value = it }
+        }
+        // Periodic 6-hour SNTP sync (runs immediately on start too)
+        viewModelScope.launch {
+            while (true) {
+                val p = prefsRepo.preferences.first()
+                timeSyncRepo.syncNow(p.autoTimeSync)
+                val baseDate = timeSyncRepo.getCorrectedLocalDate(p)
+                weatherFlow.value = weatherRepo.fetchLiveWeather(p.weatherLocationName, p.weatherLat, p.weatherLon, baseDate)
+                delay(6 * 3_600_000L)
+            }
+        }
         viewModelScope.launch {
             val apps = appRepo.loadInstalledApps()
             val defaults = apps.filter { it.isTvApp }.take(10).ifEmpty { apps.take(10) }.map { it.packageName }
@@ -104,16 +139,22 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 .map { Triple(it.weatherLocationName, it.weatherLat, it.weatherLon) }
                 .distinctUntilChanged()
                 .collect { (name, lat, lon) ->
-                    weatherFlow.value = weatherRepo.fetchLiveWeather(name, lat, lon)
+                    val baseDate = timeSyncRepo.getCorrectedLocalDate(latestPrefs.value)
+                    weatherFlow.value = weatherRepo.fetchLiveWeather(name, lat, lon, baseDate)
                 }
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        timeSyncRepo.unregisterListeners()
     }
 
     val uiState: StateFlow<LauncherUiState> = combine(
         activeTab,
         appRepo.observeInstalledApps(),
         prefsRepo.preferences,
-        systemStatusFlow,
+        timeSyncRepo.syncStatus,
         selectedAppForMenu,
         realWatchNext,
         realChannels,
@@ -127,7 +168,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         @Suppress("UNCHECKED_CAST")
         val apps = values[1] as List<AppInfo>
         val prefs = values[2] as LauncherPreferences
-        val status = values[3] as SystemStatus
+        val syncStatus = values[3] as TimeSyncStatus
         val menuApp = values[4] as AppInfo?
         @Suppress("UNCHECKED_CAST")
         val watchNextReal = values[5] as List<TvProgramItem>
@@ -185,7 +226,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             channelRows = channels,
             preferences = prefs,
             activeTheme = resolvedTheme,
-            systemStatus = status,
+            systemStatus = statusRepo.readCurrentStatus(prefs, timeSyncRepo),
             weatherInfo = weather,
             mediaPlayback = media,
             citySearchResults = cities,
@@ -194,6 +235,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             previewWallpaperId = previewId,
             isBrightWallpaper = isBright,
             isUsingDemoChannels = useDemo,
+            timeSyncStatus = syncStatus,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -305,11 +347,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setDarkThemeWallpaper(id: String) = viewModelScope.launch { prefsRepo.setDarkThemeWallpaper(id) }
     fun setBrightThemeWallpaper(id: String) = viewModelScope.launch { prefsRepo.setBrightThemeWallpaper(id) }
     fun setAutoWallpaperMode(mode: AutoWallpaperMode) = viewModelScope.launch { prefsRepo.setAutoWallpaperMode(mode) }
+    fun setNavigationPerformanceMode(mode: NavigationPerformanceMode) = viewModelScope.launch { prefsRepo.setNavigationPerformanceMode(mode) }
     fun setPerformancePreset(preset: PerformancePreset) = viewModelScope.launch { prefsRepo.setPerformancePreset(preset) }
     fun setKeepSidebarCollapsed(v: Boolean) = viewModelScope.launch { prefsRepo.setKeepSidebarCollapsed(v) }
     fun setFocusScale(v: Float) = viewModelScope.launch { prefsRepo.setFocusScale(v) }
     fun setAnimationDurationMs(v: Int) = viewModelScope.launch { prefsRepo.setAnimationDurationMs(v) }
     fun setWallpaperTransitionMs(v: Int) = viewModelScope.launch { prefsRepo.setWallpaperTransitionMs(v) }
+    fun setLiquidGlassQuality(q: LiquidGlassQuality) = viewModelScope.launch { prefsRepo.setLiquidGlassQuality(q) }
+    fun setLiquidRefraction(v: Float) = viewModelScope.launch { prefsRepo.setLiquidRefraction(v) }
+    fun setLiquidEdgeCurvature(v: Float) = viewModelScope.launch { prefsRepo.setLiquidEdgeCurvature(v) }
+    fun setLiquidReflection(v: Float) = viewModelScope.launch { prefsRepo.setLiquidReflection(v) }
+    fun setLiquidSpecular(v: Float) = viewModelScope.launch { prefsRepo.setLiquidSpecular(v) }
     fun previewWallpaper(id: String?) { previewWallpaperId.value = id }
     fun setWallpaperPresetMode() = viewModelScope.launch { prefsRepo.setWallpaperPresetMode() }
     fun setAppCardStyle(style: AppCardStyle) = viewModelScope.launch { prefsRepo.setAppCardStyle(style) }
@@ -337,6 +385,28 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setAnimationSpeed(v: Float) = viewModelScope.launch { prefsRepo.setAnimationSpeed(v) }
     fun setAccentColorOverride(c: Long?) = viewModelScope.launch { prefsRepo.setAccentColorOverride(c) }
     fun setFocusColorOverride(c: Long?) = viewModelScope.launch { prefsRepo.setFocusColorOverride(c) }
+    fun syncTimeNow() {
+        viewModelScope.launch {
+            val p = latestPrefs.value
+            timeSyncRepo.syncNow(p.autoTimeSync)
+            val baseDate = timeSyncRepo.getCorrectedLocalDate(p)
+            weatherFlow.value = weatherRepo.fetchLiveWeather(p.weatherLocationName, p.weatherLat, p.weatherLon, baseDate)
+        }
+    }
+
+    fun openSystemDateSettings() = timeSyncRepo.openSystemDateSettings()
+    fun setAutoTimeSync(v: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setAutoTimeSync(v)
+            timeSyncRepo.syncNow(v)
+        }
+    }
+    fun setAutoTimeZone(v: Boolean) = viewModelScope.launch { prefsRepo.setAutoTimeZone(v) }
+    fun setManualTimeZoneId(id: String) = viewModelScope.launch { prefsRepo.setManualTimeZoneId(id) }
+    fun setShowClock(v: Boolean) = viewModelScope.launch { prefsRepo.setShowClock(v) }
+    fun setShowSeconds(v: Boolean) = viewModelScope.launch { prefsRepo.setShowSeconds(v) }
+    fun setDateFormatOption(opt: DateFormatOption) = viewModelScope.launch { prefsRepo.setDateFormatOption(opt) }
+
     fun setUse24HourClock(v: Boolean) = viewModelScope.launch { prefsRepo.setUse24HourClock(v) }
     fun toggleWidgets() = viewModelScope.launch { prefsRepo.setShowWidgets(!uiState.value.preferences.showWidgets) }
     fun setHideSidebar(v: Boolean) = viewModelScope.launch { prefsRepo.setHideSidebar(v) }

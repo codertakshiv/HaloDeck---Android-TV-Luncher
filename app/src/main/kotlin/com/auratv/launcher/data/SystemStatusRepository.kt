@@ -13,25 +13,37 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class SystemStatusRepository(private val context: Context) {
 
-    fun observeStatus(use24HourClock: Boolean): Flow<SystemStatus> = flow {
+    fun observeStatus(
+        prefsProvider: () -> LauncherPreferences,
+        timeSyncRepo: TimeSyncRepository,
+    ): Flow<SystemStatus> = flow {
         while (true) {
-            emit(readCurrentStatus(use24HourClock))
-            delay(15_000L)
+            val prefs = prefsProvider()
+            emit(readCurrentStatus(prefs, timeSyncRepo))
+            delay(if (prefs.showSeconds) 1_000L else 10_000L)
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
-    fun readCurrentStatus(use24HourClock: Boolean): SystemStatus {
-        val now = LocalDateTime.now()
-        val timePattern = if (use24HourClock) "HH:mm" else "hh:mm a"
+    fun readCurrentStatus(
+        prefs: LauncherPreferences = LauncherPreferences(),
+        timeSyncRepo: TimeSyncRepository? = null,
+    ): SystemStatus {
+        val now: ZonedDateTime = timeSyncRepo?.getCorrectedZonedDateTime(prefs) ?: ZonedDateTime.now()
+        val timePattern = when {
+            prefs.use24HourClock && prefs.showSeconds -> "HH:mm:ss"
+            prefs.use24HourClock -> "HH:mm"
+            prefs.showSeconds -> "hh:mm:ss a"
+            else -> "hh:mm a"
+        }
         val timeText = now.format(DateTimeFormatter.ofPattern(timePattern, Locale.getDefault()))
         val dayOfWeek = now.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
-        val dateText = now.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.getDefault()))
+        val dateText = now.format(DateTimeFormatter.ofPattern(prefs.dateFormatOption.pattern, Locale.getDefault()))
         val greeting = when (now.hour) {
             in 5..11 -> "Good Morning"
             in 12..16 -> "Good Afternoon"
