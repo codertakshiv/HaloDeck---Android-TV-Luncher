@@ -98,6 +98,28 @@ Press **Home** on your TV remote or open **Appearance → Set HaloDeck as Defaul
 
 ---
 
+## Beginner-Friendly Installation & Setup (No ADB / Root Required)
+
+1. **Install the APK**: Download the latest `HaloDeck-*.apk` onto a USB drive (or send it via a local file-transfer app), open it with any Android TV file manager, and allow **Install unknown apps** when prompted.
+2. **Open HaloDeck**: Launch **HaloDeck** from your TV's app drawer.
+3. **Set as Default Home (Where Supported)**: Open **Appearance → Set HaloDeck as Default Home** or press the **Home** button on your remote and select **HaloDeck**.
+   - *Note*: Some TV/STB manufacturers (including certain operator set-top boxes) restrict third-party default launchers and may automatically return to the stock home screen.
+4. **Choose a Performance Mode**: Go to **Appearance → Performance Mode** and pick **Auto** (recommended), **Lite** (best for 1–2 GB RAM sticks/boxes), **Balanced**, or **Ultra** (API 33+ Liquid Glass shaders).
+5. **Customize Wallpapers, Favorites & Widgets**:
+   - Long-press (or press **Menu**) on any app card to **Pin/Unpin Favorite**, reorder, hide, or open App Info.
+   - Open **Widgets** from the sidebar or top bar to enable/disable, resize, or reorder dashboard widgets.
+6. **Connect Your Phone with Halo Connect**:
+   - Ensure your phone and TV are on the same local Wi-Fi/Ethernet network.
+   - Open **Halo Connect** in the sidebar and enable it.
+   - Scan the QR code with your phone camera, then select **Allow** on your TV remote.
+   - On Android Chrome / iPhone Safari, use **Add to Home Screen** to install **Halo Remote** as a web app shortcut.
+   - To revoke a phone, open **Halo Connect** on your TV and select **Revoke** or **Forget All Devices**.
+
+### Offline & Privacy Behavior
+- **Works Offline**: Home, All Apps, Favorites, app launching, local wallpapers, themes, settings, clock (using cached SNTP offset), and **Halo Remote** over local Wi-Fi/Ethernet.
+- **Requires Internet**: Live Weather & 5-Day Forecast (Open-Meteo), SNTP time sync (`time.google.com` / `time.cloudflare.com` / `pool.ntp.org`), and the opt-in **Internet Speed Test** (Cloudflare).
+- **Zero Telemetry**: HaloDeck has no analytics, ads, accounts, or cloud servers. Personal wallpapers stay on your TV.
+
 ## Permissions & Platform Notes
 - `QUERY_ALL_PACKAGES`: Required on Android 11+ to discover installed TV and sideloaded applications.
 - `BIND_NOTIFICATION_LISTENER_SERVICE`: Optional user opt-in in Android **Notification Access** to read third-party `MediaSession` metadata/artwork.
