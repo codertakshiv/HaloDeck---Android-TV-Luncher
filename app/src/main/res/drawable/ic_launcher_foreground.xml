@@ -2,35 +2,34 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-
-    <!-- Outer Halo Ring (Cyan) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M54,22 A32,32 0 1,0 54,86 A32,32 0 1,0 54,22 Z"
-        android:strokeWidth="5"
-        android:strokeColor="#22D3EE" />
-
-    <!-- Inner Accent Arc (Gold) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M34,34 A26,26 0 0,1 74,34"
-        android:strokeWidth="3"
-        android:strokeColor="#FACC15"
-        android:strokeLineCap="round" />
-
-    <!-- Minimalist 2x2 Deck Grid inside the Halo -->
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M39,40 h12 a2,2 0 0,1 2,2 v10 a2,2 0 0,1 -2,2 h-12 a2,2 0 0,1 -2,-2 v-10 a2,2 0 0,1 2,-2 z" />
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M57,40 h12 a2,2 0 0,1 2,2 v10 a2,2 0 0,1 -2,2 h-12 a2,2 0 0,1 -2,-2 v-10 a2,2 0 0,1 2,-2 z" />
-    <path
-        android:fillColor="#CCFFFFFF"
-        android:pathData="M39,58 h12 a2,2 0 0,1 2,2 v8 a2,2 0 0,1 -2,2 h-12 a2,2 0 0,1 -2,-2 v-8 a2,2 0 0,1 2,-2 z" />
-    <path
-        android:fillColor="#FF22D3EE"
-        android:pathData="M57,58 h12 a2,2 0 0,1 2,2 v8 a2,2 0 0,1 -2,2 h-12 a2,2 0 0,1 -2,-2 v-8 a2,2 0 0,1 2,-2 z" />
+    android:viewportWidth="120"
+    android:viewportHeight="120">
+    <!-- Scaled to 0.82 inside 108dp adaptive canvas so all corners stay within the 66dp safe zone -->
+    <group
+        android:pivotX="60"
+        android:pivotY="60"
+        android:scaleX="0.82"
+        android:scaleY="0.82">
+        <!-- Outer Halo (18,18, 84x84, rx=24, stroke=3) -->
+        <path
+            android:pathData="M42,18 L78,18 A24,24 0 0,1 102,42 L102,78 A24,24 0 0,1 78,102 L42,102 A24,24 0 0,1 18,78 L18,42 A24,24 0 0,1 42,18 Z"
+            android:strokeColor="#F4F7FA"
+            android:strokeWidth="3" />
+        <!-- Top-Left Tile (33,33, 25x25, rx=4) -->
+        <path
+            android:fillColor="#F4F7FA"
+            android:pathData="M37,33 L54,33 A4,4 0 0,1 58,37 L58,54 A4,4 0 0,1 54,58 L37,58 A4,4 0 0,1 33,54 L33,37 A4,4 0 0,1 37,33 Z" />
+        <!-- Top-Right Tile (62,33, 25x25, rx=4) -->
+        <path
+            android:fillColor="#F4F7FA"
+            android:pathData="M66,33 L83,33 A4,4 0 0,1 87,37 L87,54 A4,4 0 0,1 83,58 L66,58 A4,4 0 0,1 62,54 L62,37 A4,4 0 0,1 66,33 Z" />
+        <!-- Bottom-Left Tile (33,62, 25x25, rx=4) -->
+        <path
+            android:fillColor="#F4F7FA"
+            android:pathData="M37,62 L54,62 A4,4 0 0,1 58,66 L58,83 A4,4 0 0,1 54,87 L37,87 A4,4 0 0,1 33,83 L33,66 A4,4 0 0,1 37,62 Z" />
+        <!-- Bottom-Right Tile (62,62, 25x25, rx=4) Slate Gray -->
+        <path
+            android:fillColor="#8B98A8"
+            android:pathData="M66,62 L83,62 A4,4 0 0,1 87,66 L87,83 A4,4 0 0,1 83,87 L66,87 A4,4 0 0,1 62,83 L62,66 A4,4 0 0,1 66,62 Z" />
+    </group>
 </vector>

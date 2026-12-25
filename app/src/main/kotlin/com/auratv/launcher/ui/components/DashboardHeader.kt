@@ -114,14 +114,12 @@ fun DashboardHeader(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .background(MinimalDeckColors.MidnightGraphite.copy(alpha = 0.65f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
-                Text(
-                    text = "HaloDeck",
-                    color = Color.White,
+                MinimalDeckLockup(
+                    symbolSize = 18.dp,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
                 )
             }
         }

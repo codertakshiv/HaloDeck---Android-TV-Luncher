@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="branding/svg/halodeck-wordmark-horizontal.svg" alt="HaloDeck — Minimal Deck" width="320" />
+</p>
+
 # HaloDeck — Custom Android TV Launcher
 
 **HaloDeck** is a modern, lightweight, frosted-glass custom launcher for **Android TV** and **Google TV**, built with **Kotlin** and **Jetpack Compose for TV** (`androidx.tv:tv-material`). Designed for 10-foot D-pad navigation, low-end set-top boxes, and 4K televisions alike.
