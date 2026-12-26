@@ -8,9 +8,12 @@
   let remoteAppearance = localStorage.getItem('halo_appearance') || 'follow';
   let ws = null;
   let reconnectDelay = 1000;
-  let latestState = null;
+  let reconnectTimer = null;
+  let latestState = { apps: [] };
   let currentFilter = 'ALL';
   let deferredInstallPrompt = null;
+
+  const activeHoldCleanups = new Set();
 
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
@@ -23,7 +26,11 @@
   });
 
   function vibrate() {
-    if (hapticsEnabled && navigator.vibrate) navigator.vibrate(14);
+    if (hapticsEnabled && navigator.vibrate) navigator.vibrate(12);
+  }
+
+  function clearAllHolds() {
+    activeHoldCleanups.forEach((fn) => fn());
   }
 
   function setStatus(stateText, dotClass) {
@@ -102,8 +109,15 @@
   });
 
   function connectWebSocket() {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
     if (!sessionToken) {
       showPairing(pairTokenFromUrl);
+      return;
+    }
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
       return;
     }
     setStatus('Connecting...', 'warn');
@@ -119,14 +133,18 @@
     ws.onmessage = (evt) => {
       try {
         const msg = JSON.parse(evt.data);
-        if (msg.type === 'STATE_SYNC' && msg.data) {
-          latestState = msg.data;
-          renderState(latestState);
+        if ((msg.type === 'STATE_SYNC' || msg.type === 'STATE_DELTA') && msg.data) {
+          const prevApps = latestState.apps || [];
+          latestState = { ...latestState, ...msg.data };
+          if (!msg.data.apps) latestState.apps = prevApps;
+          renderState(latestState, !!msg.data.apps);
         }
       } catch (_) {}
     };
 
     ws.onclose = (evt) => {
+      clearAllHolds();
+      ws = null;
       if (evt.code === 1008) {
         localStorage.removeItem('halo_session_token');
         sessionToken = '';
@@ -134,48 +152,87 @@
         return;
       }
       setStatus('Reconnecting...', 'err');
-      setTimeout(connectWebSocket, reconnectDelay);
+      reconnectTimer = setTimeout(connectWebSocket, reconnectDelay);
       reconnectDelay = Math.min(reconnectDelay * 2, 15000);
     };
   }
 
+  // Never queue commands while disconnected
   function sendCmd(cmd, extra = {}) {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return false;
     vibrate();
     ws.send(JSON.stringify({ cmd, ...extra }));
+    return true;
   }
 
-  // Single tap buttons
+  // Send single-tap commands on touch-down (pointerdown)
   document.querySelectorAll('[data-cmd]').forEach((btn) => {
-    btn.addEventListener('click', () => sendCmd(btn.dataset.cmd));
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      sendCmd(btn.dataset.cmd);
+    });
   });
 
-  // Hold-to-repeat D-pad
+  // Hold-to-repeat D-pad: touch-down immediately, 400ms delay, then every 80ms
   document.querySelectorAll('[data-hold-cmd]').forEach((btn) => {
-    let timer = null;
+    let delayTimer = null;
+    let repeatTimer = null;
     const cmd = btn.dataset.holdCmd;
+
+    const stop = () => {
+      if (delayTimer) { clearTimeout(delayTimer); delayTimer = null; }
+      if (repeatTimer) { clearInterval(repeatTimer); repeatTimer = null; }
+      activeHoldCleanups.delete(stop);
+    };
+
     const start = (e) => {
       e.preventDefault();
-      sendCmd(cmd);
-      timer = setInterval(() => sendCmd(cmd), 220);
+      stop();
+      if (!sendCmd(cmd)) return;
+      activeHoldCleanups.add(stop);
+      delayTimer = setTimeout(() => {
+        repeatTimer = setInterval(() => {
+          if (!sendCmd(cmd)) stop();
+        }, 80);
+      }, 400);
     };
-    const stop = () => { if (timer) { clearInterval(timer); timer = null; } };
+
     btn.addEventListener('pointerdown', start);
     btn.addEventListener('pointerup', stop);
     btn.addEventListener('pointerleave', stop);
     btn.addEventListener('pointercancel', stop);
   });
 
-  // Phone Keyboard sync
+  // Phone Keyboard sync (150ms debounce; Submit cancels debounce and sends exact text)
   const kbInput = document.getElementById('remoteKeyboardInput');
-  kbInput.addEventListener('input', () => sendCmd('TEXT_INPUT', { text: kbInput.value }));
-  document.getElementById('remoteSubmitTextBtn').addEventListener('click', () => sendCmd('TEXT_SUBMIT', { text: kbInput.value }));
+  let kbDebounceTimer = null;
+
+  kbInput.addEventListener('input', () => {
+    if (kbDebounceTimer) clearTimeout(kbDebounceTimer);
+    const exactText = kbInput.value;
+    kbDebounceTimer = setTimeout(() => {
+      sendCmd('TEXT_INPUT', { text: exactText });
+    }, 150);
+  });
+
+  document.getElementById('remoteSubmitTextBtn').addEventListener('click', () => {
+    if (kbDebounceTimer) {
+      clearTimeout(kbDebounceTimer);
+      kbDebounceTimer = null;
+    }
+    sendCmd('TEXT_SUBMIT', { text: kbInput.value });
+  });
+
   document.getElementById('remoteClearTextBtn').addEventListener('click', () => {
+    if (kbDebounceTimer) {
+      clearTimeout(kbDebounceTimer);
+      kbDebounceTimer = null;
+    }
     kbInput.value = '';
     sendCmd('TEXT_INPUT', { text: '' });
   });
 
-  // Bottom Navigation
+  // Bottom Navigation (Remote, Apps, Keyboard, Settings)
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
@@ -185,23 +242,41 @@
     });
   });
 
-  function renderState(s) {
-    applyAppearance(s.isLightTheme);
-    renderApps(s.apps || []);
+  function renderState(s, appsChanged) {
+    applyAppearance(s.activeThemeId, s.isLightTheme);
+    if (appsChanged) renderApps(s.apps || []);
     renderCustomize(s);
     renderSavedTvs();
   }
 
-  function applyAppearance(tvIsLight) {
-    const isLight = remoteAppearance === 'light' || (remoteAppearance === 'follow' && tvIsLight);
-    document.body.classList.toggle('light', !!isLight);
+  function applyAppearance(activeThemeId, tvIsLight) {
+    let useSmoked = activeThemeId === 'smoked_glass' || (!activeThemeId && !tvIsLight);
+    if (remoteAppearance === 'light') useSmoked = false;
+    else if (remoteAppearance === 'dark') useSmoked = true;
+
+    document.body.classList.toggle('smoked-glass', !!useSmoked);
+    const meta = document.getElementById('metaThemeColor');
+    if (meta) meta.setAttribute('content', useSmoked ? '#0B0B0F' : '#E8EEFC');
     document.getElementById('remoteThemeBtn').textContent = 'Theme: ' + remoteAppearance;
   }
 
+  // Apps tab
+  document.getElementById('appSearchInput').addEventListener('input', () => {
+    renderApps(latestState.apps || []);
+  });
+  document.querySelectorAll('#appFilterChips .chip').forEach((ch) => {
+    ch.addEventListener('click', () => {
+      document.querySelectorAll('#appFilterChips .chip').forEach((c) => c.classList.remove('active'));
+      ch.classList.add('active');
+      currentFilter = ch.dataset.filter;
+      renderApps(latestState.apps || []);
+    });
+  });
+
   function renderApps(apps) {
     const q = (document.getElementById('appSearchInput').value || '').toLowerCase();
-    const filtered = apps.filter((a) => {
-      if (q && !a.label.toLowerCase().includes(q)) return false;
+    const list = apps.filter((a) => {
+      if (q && !a.label.toLowerCase().includes(q) && !a.packageName.toLowerCase().includes(q)) return false;
       if (currentFilter === 'FAV') return a.pinned && !a.hidden;
       if (currentFilter === 'TV') return a.isTvApp && !a.hidden;
       if (currentFilter === 'OTHER') return !a.isTvApp && !a.hidden;
@@ -209,194 +284,202 @@
       return !a.hidden;
     });
 
-    const container = document.getElementById('appsContainer');
-    container.innerHTML = '';
-    filtered.forEach((a) => {
+    const box = document.getElementById('appsContainer');
+    box.innerHTML = '';
+    if (!list.length) {
+      box.innerHTML = '<div class="glass-card muted">No matching apps.</div>';
+      return;
+    }
+
+    list.forEach((app) => {
       const row = document.createElement('div');
-      row.className = 'app-list-item';
+      row.className = 'app-item';
       row.innerHTML = `
-        <img src="/api/app-icon?pkg=${encodeURIComponent(a.packageName)}" loading="lazy" alt="" />
         <div class="app-meta">
-          <div class="app-title">${a.label}</div>
-          <div class="app-sub">${a.isTvApp ? 'TV App' : 'App'} ${a.pinned ? '• ★ Favorite' : ''}</div>
+          <img src="/api/app-icon?pkg=${encodeURIComponent(app.packageName)}" alt="" />
+          <div>
+            <div class="app-name">${escapeHtml(app.label)}</div>
+            <div class="muted">${app.pinned ? 'Favorite' : (app.isTvApp ? 'TV App' : 'App')}</div>
+          </div>
         </div>
-        <button class="chip" data-launch="${a.packageName}">Open</button>
-        <button class="chip ${a.pinned ? 'active' : ''}" data-pin="${a.packageName}">${a.pinned ? '★' : '☆'}</button>
-        ${a.pinned ? `<button class="chip" data-move-left="${a.packageName}">◀</button><button class="chip" data-move-right="${a.packageName}">▶</button>` : ''}
-        <button class="chip" data-hide="${a.packageName}">${a.hidden ? 'Unhide' : 'Hide'}</button>
+        <div style="display:flex;gap:6px">
+          <button class="chip" data-pin="${escapeHtml(app.packageName)}">${app.pinned ? '★' : '☆'}</button>
+          <button class="chip" data-hide="${escapeHtml(app.packageName)}">${app.hidden ? 'Unhide' : 'Hide'}</button>
+          <button class="chip active" data-launch="${escapeHtml(app.packageName)}">Open</button>
+        </div>
       `;
-      container.appendChild(row);
+      box.appendChild(row);
     });
 
-    container.querySelectorAll('[data-launch]').forEach((b) => b.onclick = () => sendCmd('LAUNCH_APP', { packageName: b.dataset.launch }));
-    container.querySelectorAll('[data-pin]').forEach((b) => b.onclick = () => sendCmd('TOGGLE_PIN', { packageName: b.dataset.pin }));
-    container.querySelectorAll('[data-move-left]').forEach((b) => b.onclick = () => sendCmd('REORDER_PIN', { packageName: b.dataset.moveLeft, delta: -1 }));
-    container.querySelectorAll('[data-move-right]').forEach((b) => b.onclick = () => sendCmd('REORDER_PIN', { packageName: b.dataset.moveRight, delta: 1 }));
-    container.querySelectorAll('[data-hide]').forEach((b) => b.onclick = () => sendCmd('TOGGLE_HIDE', { packageName: b.dataset.hide }));
+    box.querySelectorAll('[data-launch]').forEach((b) =>
+      b.addEventListener('click', () => sendCmd('LAUNCH_APP', { packageName: b.dataset.launch }))
+    );
+    box.querySelectorAll('[data-pin]').forEach((b) =>
+      b.addEventListener('click', () => sendCmd('TOGGLE_PIN', { packageName: b.dataset.pin }))
+    );
+    box.querySelectorAll('[data-hide]').forEach((b) =>
+      b.addEventListener('click', () => sendCmd('TOGGLE_HIDE', { packageName: b.dataset.hide }))
+    );
   }
 
-  document.getElementById('appSearchInput').addEventListener('input', () => {
-    if (latestState) renderApps(latestState.apps || []);
-  });
-  document.querySelectorAll('#appFilterChips .chip').forEach((c) => {
-    c.addEventListener('click', () => {
-      document.querySelectorAll('#appFilterChips .chip').forEach((x) => x.classList.remove('active'));
-      c.classList.add('active');
-      currentFilter = c.dataset.filter;
-      if (latestState) renderApps(latestState.apps || []);
-    });
-  });
-
   function renderCustomize(s) {
-    const tWrap = document.getElementById('themeChips');
-    tWrap.innerHTML = '';
+    const tBox = document.getElementById('themeChips');
+    tBox.innerHTML = '';
     (s.themes || []).forEach((t) => {
-      const btn = document.createElement('button');
-      btn.className = 'chip ' + (t.id === s.activeThemeId ? 'active' : '');
-      btn.textContent = t.name;
-      btn.onclick = () => sendCmd('SET_THEME', { id: t.id });
-      tWrap.appendChild(btn);
+      const b = document.createElement('button');
+      b.className = 'chip' + (t.id === s.activeThemeId ? ' active' : '');
+      b.textContent = t.name;
+      b.addEventListener('click', () => sendCmd('SET_THEME', { id: t.id }));
+      tBox.appendChild(b);
     });
 
-    const wWrap = document.getElementById('wallpaperChips');
-    wWrap.innerHTML = '';
+    const wBox = document.getElementById('wallpaperChips');
+    wBox.innerHTML = '';
     (s.wallpapers || []).forEach((w) => {
-      const btn = document.createElement('button');
-      btn.className = 'chip ' + (w.id === s.activeWallpaperId ? 'active' : '');
-      btn.textContent = w.name;
-      btn.onclick = () => sendCmd('SET_WALLPAPER', { id: w.id });
-      wWrap.appendChild(btn);
+      const b = document.createElement('button');
+      b.className = 'chip' + (w.id === s.activeWallpaperId ? ' active' : '');
+      b.textContent = w.name;
+      b.addEventListener('click', () => sendCmd('SET_WALLPAPER', { id: w.id }));
+      wBox.appendChild(b);
     });
 
     document.getElementById('toggleCardStyleBtn').textContent = 'Card Style: ' + (s.appCardStyle || '--');
     document.getElementById('cycleNavModeBtn').textContent = 'Nav Speed: ' + (s.navMode || '--');
 
-    if (s.health) {
-      document.getElementById('healthSummaryText').textContent =
-        `${s.health.model} • RAM ${s.health.ramAvailMb}/${s.health.ramTotalMb} MB • Storage ${s.health.storageAvailGb} GB free`;
-    }
-    if (s.speedTest) {
-      document.getElementById('speedSummaryText').textContent =
-        `Speed Test (${s.speedTest.phase}): ↓ ${s.speedTest.downloadMbps} Mbps  ↑ ${s.speedTest.uploadMbps} Mbps  • ${s.speedTest.latencyMs} ms`;
-    }
+    const sp = s.speedTest || {};
+    document.getElementById('speedSummaryText').textContent =
+      `Speed (${sp.phase || 'IDLE'}): ↓ ${sp.downloadMbps || '0.0'} Mbps • ↑ ${sp.uploadMbps || '0.0'} Mbps • ${sp.latencyMs || 0} ms`;
   }
 
-  document.getElementById('toggleCardStyleBtn').onclick = () => sendCmd('TOGGLE_CARD_STYLE');
-  document.getElementById('cycleNavModeBtn').onclick = () => sendCmd('CYCLE_NAV_MODE');
-  document.getElementById('resetAppearanceBtn').onclick = () => {
-    if (confirm('Reset HaloDeck appearance settings to defaults?')) sendCmd('RESET_APPEARANCE');
-  };
-  document.getElementById('runSpeedTestBtn').onclick = () => sendCmd('START_SPEEDTEST');
+  document.getElementById('toggleCardStyleBtn').addEventListener('click', () => sendCmd('TOGGLE_CARD_STYLE'));
+  document.getElementById('cycleNavModeBtn').addEventListener('click', () => sendCmd('CYCLE_NAV_MODE'));
+  document.getElementById('resetAppearanceBtn').addEventListener('click', () => sendCmd('RESET_APPEARANCE'));
+  document.getElementById('runSpeedTestBtn').addEventListener('click', () => sendCmd('START_SPEEDTEST'));
 
   // Wallpaper Upload
-  const wpFileInput = document.getElementById('wpFileInput');
-  const wpPreviewImg = document.getElementById('wpPreviewImg');
-  const wpUploadBtn = document.getElementById('wpUploadBtn');
-  const wpCancelBtn = document.getElementById('wpCancelBtn');
-  let uploadXhr = null;
-
-  wpFileInput.addEventListener('change', () => {
-    const file = wpFileInput.files[0];
+  let selectedUploadFile = null;
+  document.getElementById('wpFileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
     if (!file) return;
-    wpPreviewImg.src = URL.createObjectURL(file);
-    wpPreviewImg.classList.remove('hidden');
-    wpUploadBtn.classList.remove('hidden');
-    wpCancelBtn.classList.remove('hidden');
+    if (file.size > 10 * 1024 * 1024) {
+      document.getElementById('wpUploadProgress').textContent = 'File exceeds 10 MB limit.';
+      return;
+    }
+    selectedUploadFile = file;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = document.getElementById('wpPreviewImg');
+      img.src = reader.result;
+      img.classList.remove('hidden');
+      document.getElementById('wpUploadBtn').classList.remove('hidden');
+      document.getElementById('wpCancelBtn').classList.remove('hidden');
+      document.getElementById('wpUploadProgress').textContent = `Ready: ${file.name} (${(file.size / 1024).toFixed(0)} KB)`;
+    };
+    reader.readAsDataURL(file);
   });
 
-  wpCancelBtn.addEventListener('click', () => {
-    if (uploadXhr) uploadXhr.abort();
-    wpFileInput.value = '';
-    wpPreviewImg.classList.add('hidden');
-    wpUploadBtn.classList.add('hidden');
-    wpCancelBtn.classList.add('hidden');
+  document.getElementById('wpCancelBtn').addEventListener('click', () => {
+    selectedUploadFile = null;
+    document.getElementById('wpPreviewImg').classList.add('hidden');
+    document.getElementById('wpUploadBtn').classList.add('hidden');
+    document.getElementById('wpCancelBtn').classList.add('hidden');
     document.getElementById('wpUploadProgress').textContent = '';
   });
 
-  wpUploadBtn.addEventListener('click', () => {
-    const file = wpFileInput.files[0];
-    if (!file || !sessionToken) return;
-    uploadXhr = new XMLHttpRequest();
-    uploadXhr.open('POST', '/api/upload-wallpaper?apply=true', true);
-    uploadXhr.setRequestHeader('Authorization', 'Bearer ' + sessionToken);
-    uploadXhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
-        document.getElementById('wpUploadProgress').textContent = `Uploading: ${Math.round((e.loaded / e.total) * 100)}%`;
-      }
-    };
-    uploadXhr.onload = () => {
-      document.getElementById('wpUploadProgress').textContent = uploadXhr.status === 200 ? 'Wallpaper applied!' : 'Upload failed.';
-    };
-    uploadXhr.send(file);
+  document.getElementById('wpUploadBtn').addEventListener('click', async () => {
+    if (!selectedUploadFile || !sessionToken) return;
+    document.getElementById('wpUploadProgress').textContent = 'Uploading to TV...';
+    const res = await fetch('/api/upload-wallpaper?apply=true', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + sessionToken },
+      body: selectedUploadFile,
+    });
+    const out = await res.json().catch(() => ({}));
+    document.getElementById('wpUploadProgress').textContent = res.ok
+      ? 'Wallpaper applied on TV!'
+      : (out.error || 'Upload failed.');
   });
 
-  // Multi-TV storage
-  function saveTvEntry(origin, name, token) {
-    const list = JSON.parse(localStorage.getItem('halo_saved_tvs') || '[]').filter((t) => t.origin !== origin);
-    list.unshift({ origin, name, token });
+  // Saved TVs & Preferences
+  function loadSavedTvs() {
+    try { return JSON.parse(localStorage.getItem('halo_saved_tvs') || '[]'); } catch (_) { return []; }
+  }
+  function saveTvEntry(url, name, token) {
+    const list = loadSavedTvs().filter((t) => t.url !== url);
+    list.unshift({ url, name, token });
     localStorage.setItem('halo_saved_tvs', JSON.stringify(list.slice(0, 6)));
   }
 
   function renderSavedTvs() {
-    const list = JSON.parse(localStorage.getItem('halo_saved_tvs') || '[]');
-    const wrap = document.getElementById('savedTvsList');
-    wrap.innerHTML = '';
+    const box = document.getElementById('savedTvsList');
+    const list = loadSavedTvs();
+    box.innerHTML = '';
+    if (!list.length) {
+      box.innerHTML = '<div class="muted">No saved televisions yet.</div>';
+      return;
+    }
     list.forEach((tv) => {
       const row = document.createElement('div');
-      row.className = 'app-list-item';
-      const isCurrent = tv.origin === window.location.origin;
+      row.className = 'app-item';
       row.innerHTML = `
-        <div class="app-meta">
-          <div class="app-title">${tv.name} ${isCurrent ? '(Active)' : ''}</div>
-          <div class="app-sub">${tv.origin}</div>
+        <div>
+          <div class="app-name">${escapeHtml(tv.name)}</div>
+          <div class="muted">${escapeHtml(tv.url)}</div>
         </div>
-        <button class="chip" data-rename="${tv.origin}">Rename</button>
-        ${!isCurrent ? `<button class="chip active" data-switch="${tv.origin}">Switch</button>` : ''}
-        <button class="chip" data-remove="${tv.origin}">Remove</button>
+        <div style="display:flex;gap:6px">
+          <button class="chip active" data-open-tv="${escapeHtml(tv.url)}">Open</button>
+          <button class="chip" data-del-tv="${escapeHtml(tv.url)}">Remove</button>
+        </div>
       `;
-      wrap.appendChild(row);
+      box.appendChild(row);
     });
-    wrap.querySelectorAll('[data-switch]').forEach((b) => b.onclick = () => { window.location.href = b.dataset.switch; });
-    wrap.querySelectorAll('[data-rename]').forEach((b) => b.onclick = () => {
-      const newName = prompt('TV Name:');
-      if (!newName) return;
-      const updated = JSON.parse(localStorage.getItem('halo_saved_tvs') || '[]').map((t) => t.origin === b.dataset.rename ? { ...t, name: newName } : t);
-      localStorage.setItem('halo_saved_tvs', JSON.stringify(updated));
-      renderSavedTvs();
+    box.querySelectorAll('[data-open-tv]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const target = loadSavedTvs().find((x) => x.url === b.dataset.openTv);
+        if (target) {
+          localStorage.setItem('halo_session_token', target.token);
+          localStorage.setItem('halo_tv_name', target.name);
+          window.location.href = target.url;
+        }
+      });
     });
-    wrap.querySelectorAll('[data-remove]').forEach((b) => b.onclick = () => {
-      const updated = JSON.parse(localStorage.getItem('halo_saved_tvs') || '[]').filter((t) => t.origin !== b.dataset.remove);
-      localStorage.setItem('halo_saved_tvs', JSON.stringify(updated));
-      renderSavedTvs();
+    box.querySelectorAll('[data-del-tv]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const filtered = loadSavedTvs().filter((x) => x.url !== b.dataset.delTv);
+        localStorage.setItem('halo_saved_tvs', JSON.stringify(filtered));
+        renderSavedTvs();
+      });
     });
   }
 
-  document.getElementById('pairNewTvBtn').onclick = () => {
+  document.getElementById('hapticToggleBtn').addEventListener('click', () => {
+    hapticsEnabled = !hapticsEnabled;
+    localStorage.setItem('halo_haptics', String(hapticsEnabled));
+    document.getElementById('hapticToggleBtn').textContent = 'Haptics: ' + (hapticsEnabled ? 'ON' : 'OFF');
+  });
+  document.getElementById('hapticToggleBtn').textContent = 'Haptics: ' + (hapticsEnabled ? 'ON' : 'OFF');
+
+  document.getElementById('remoteThemeBtn').addEventListener('click', () => {
+    const order = ['follow', 'light', 'dark'];
+    remoteAppearance = order[(order.indexOf(remoteAppearance) + 1) % order.length];
+    localStorage.setItem('halo_appearance', remoteAppearance);
+    applyAppearance(latestState.activeThemeId, latestState.isLightTheme);
+  });
+
+  document.getElementById('pairNewTvBtn').addEventListener('click', () => {
     localStorage.removeItem('halo_session_token');
     sessionToken = '';
     showPairing('');
-  };
+  });
 
-  document.getElementById('hapticToggleBtn').onclick = () => {
-    hapticsEnabled = !hapticsEnabled;
-    localStorage.setItem('halo_haptics', hapticsEnabled);
-    document.getElementById('hapticToggleBtn').textContent = 'Haptics: ' + (hapticsEnabled ? 'ON' : 'OFF');
-  };
+  document.getElementById('pairSubmitBtn').addEventListener('click', requestPairing);
 
-  document.getElementById('remoteThemeBtn').onclick = () => {
-    const order = ['follow', 'dark', 'light'];
-    remoteAppearance = order[(order.indexOf(remoteAppearance) + 1) % order.length];
-    localStorage.setItem('halo_appearance', remoteAppearance);
-    applyAppearance(latestState?.isLightTheme);
-  };
-
-  document.getElementById('pairSubmitBtn').onclick = requestPairing;
-  document.getElementById('hapticToggleBtn').textContent = 'Haptics: ' + (hapticsEnabled ? 'ON' : 'OFF');
-  renderSavedTvs();
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
 
   if (pairTokenFromUrl) {
     showPairing(pairTokenFromUrl);
-    requestPairing();
   } else {
     connectWebSocket();
   }

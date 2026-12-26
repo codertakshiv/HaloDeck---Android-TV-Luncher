@@ -311,6 +311,7 @@ data class GlassStyle(
 data class LauncherPreferences(
     val pinnedPackages: List<String> = emptyList(),
     val hiddenPackages: Set<String> = emptySet(),
+    val recentPackages: List<String> = emptyList(),
     val themePresetId: String = "frosted_light",
     val wallpaperMode: WallpaperMode = WallpaperMode.PRESET,
     val selectedBuiltInWallpaperId: String = "ocean_reef",

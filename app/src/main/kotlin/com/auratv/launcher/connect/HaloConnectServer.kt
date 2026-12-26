@@ -25,7 +25,8 @@ interface HaloRemoteCommandListener {
     fun onWallpaperUploaded(localFilePath: String, applyNow: Boolean)
     fun onPairingRequested(request: PairingRequest)
     fun currentTvName(): String
-    fun currentStateJson(): JSONObject
+    fun currentStateJson(includeApps: Boolean): JSONObject
+    fun currentAppsVersion(): Int
     fun getAppByPackage(packageName: String): AppInfo?
 }
 
@@ -38,11 +39,17 @@ class HaloConnectServer(
 
     private val activeSockets = CopyOnWriteArraySet<HaloRemoteWebSocket>()
 
+    @Volatile
+    private var lastBroadcastAppsVersion: Int = -1
+
     fun broadcastState() {
         if (activeSockets.isEmpty()) return
+        val ver = listener.currentAppsVersion()
+        val includeApps = ver != lastBroadcastAppsVersion
+        lastBroadcastAppsVersion = ver
         val msg = JSONObject().apply {
-            put("type", "STATE_SYNC")
-            put("data", listener.currentStateJson())
+            put("type", if (includeApps) "STATE_SYNC" else "STATE_DELTA")
+            put("data", listener.currentStateJson(includeApps = includeApps))
         }.toString()
         activeSockets.forEach { ws ->
             runCatching { ws.send(msg) }
@@ -133,7 +140,7 @@ class HaloConnectServer(
     private fun handleGetState(session: IHTTPSession): Response {
         val token = extractBearerToken(session)
         authManager.validateSessionToken(token) ?: return jsonError(Response.Status.UNAUTHORIZED, "Unauthorized")
-        return jsonOk(listener.currentStateJson())
+        return jsonOk(listener.currentStateJson(includeApps = true))
     }
 
     private fun handleAppIcon(session: IHTTPSession): Response {
@@ -199,6 +206,15 @@ class HaloConnectServer(
 
     private fun serveAsset(rawUri: String): Response {
         val clean = rawUri.substringBefore("?").trimStart('/')
+        if (clean == "fonts/inter.ttf" || clean == "fonts/space_grotesk.ttf") {
+            val resId = if (clean.endsWith("inter.ttf")) com.auratv.launcher.R.font.inter else com.auratv.launcher.R.font.space_grotesk
+            return runCatching {
+                newChunkedResponse(Response.Status.OK, "font/ttf", context.resources.openRawResource(resId))
+            }.getOrElse {
+                newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Font not found")
+            }
+        }
+
         val assetPath = if (clean.isBlank() || clean == "pair") "haloremote/index.html" else "haloremote/$clean"
         if (assetPath.contains("..")) {
             return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Forbidden")
@@ -254,9 +270,10 @@ class HaloConnectServer(
         override fun onOpen() {
             activeSockets.add(this)
             authManager.markConnected(device.deviceId, true)
+            lastBroadcastAppsVersion = listener.currentAppsVersion()
             val sync = JSONObject().apply {
                 put("type", "STATE_SYNC")
-                put("data", listener.currentStateJson())
+                put("data", listener.currentStateJson(includeApps = true))
             }.toString()
             runCatching { send(sync) }
         }
@@ -270,8 +287,24 @@ class HaloConnectServer(
             val text = message.textPayload ?: return
             val json = runCatching { JSONObject(text) }.getOrNull() ?: return
             val cmd = json.optString("cmd")
+            if (cmd == "PING") {
+                val pong = JSONObject().apply {
+                    put("type", "PONG")
+                    if (json.has("ts")) put("ts", json.optLong("ts"))
+                }.toString()
+                runCatching { send(pong) }
+                return
+            }
             if (cmd.isNotBlank()) {
                 listener.onRemoteCommand(cmd, json)
+                if (json.has("ts")) {
+                    val ack = JSONObject().apply {
+                        put("type", "ACK")
+                        put("cmd", cmd)
+                        put("ts", json.optLong("ts"))
+                    }.toString()
+                    runCatching { send(ack) }
+                }
             }
         }
 

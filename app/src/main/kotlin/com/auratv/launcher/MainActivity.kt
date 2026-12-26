@@ -83,9 +83,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
+            val activeTab by viewModel.activeTabState.collectAsStateWithLifecycle()
+            val appsState by viewModel.appsState.collectAsStateWithLifecycle()
+            val themePrefsState by viewModel.themePrefsState.collectAsStateWithLifecycle()
+            val mediaState by viewModel.mediaState.collectAsStateWithLifecycle()
+            val weatherState by viewModel.weatherState.collectAsStateWithLifecycle()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val prefs = uiState.preferences
-            val theme = uiState.activeTheme
+            val prefs = themePrefsState.preferences
+            val theme = themePrefsState.activeTheme
             val homeListState = rememberLazyListState()
             val appsGridState = rememberLazyGridState()
             val favGridState = rememberLazyGridState()
@@ -250,7 +255,7 @@ class MainActivity : ComponentActivity() {
                             val screenScale = minOf(maxWidth / 960.dp, maxHeight / 540.dp).coerceAtLeast(0.5f)
                             Column(modifier = Modifier.fillMaxSize()) {
                                 DashboardHeader(
-                                    activeTab = uiState.activeTab,
+                                    activeTab = activeTab,
                                     showClock = prefs.showClock,
                                     systemStatus = clockStatus,
                                     themePreset = theme,
@@ -262,7 +267,7 @@ class MainActivity : ComponentActivity() {
 
                                 val navPerf = prefs.navigationPerformanceMode
                                 Crossfade(
-                                    targetState = uiState.activeTab,
+                                    targetState = activeTab,
                                     animationSpec = tween(durationMillis = navPerf.pageTransitionMs),
                                     modifier = Modifier
                                         .weight(1f)
@@ -271,7 +276,12 @@ class MainActivity : ComponentActivity() {
                                 ) { tab ->
                                     when (tab) {
                                         LauncherTab.HOME -> HomeScreen(
-                                            uiState = uiState,
+                                            appsState = appsState,
+                                            themePrefsState = themePrefsState,
+                                            mediaState = mediaState,
+                                            weatherState = weatherState,
+                                            systemStatus = clockStatus,
+                                            getLastFocusedPackage = { viewModel.lastFocusedPackage.value },
                                             scale = screenScale,
                                             listState = homeListState,
                                             onLaunchApp = { viewModel.launchApp(it.packageName) },

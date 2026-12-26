@@ -22,6 +22,7 @@ class LauncherPreferencesRepository(private val context: Context) {
     private object Keys {
         val PINNED_PACKAGES = stringPreferencesKey("pinned_packages_ordered")
         val HIDDEN_PACKAGES = stringSetPreferencesKey("hidden_packages")
+        val RECENT_PACKAGES = stringPreferencesKey("recent_packages")
         val THEME_PRESET_ID = stringPreferencesKey("theme_preset_id")
         val WALLPAPER_MODE = stringPreferencesKey("wallpaper_mode")
         val BUILT_IN_WALLPAPER_ID = stringPreferencesKey("built_in_wallpaper_id")
@@ -100,6 +101,11 @@ class LauncherPreferencesRepository(private val context: Context) {
             ?.filter { it.isNotBlank() }
             ?: emptyList()
 
+        val recentList = prefs[Keys.RECENT_PACKAGES]
+            ?.split("|")
+            ?.filter { it.isNotBlank() }
+            ?: emptyList()
+
         val wallpaperMode = runCatching {
             val raw = prefs[Keys.WALLPAPER_MODE] ?: WallpaperMode.PRESET.name
             if (raw == "OCEAN_REEF") WallpaperMode.BUILT_IN else WallpaperMode.valueOf(raw)
@@ -144,6 +150,7 @@ class LauncherPreferencesRepository(private val context: Context) {
         LauncherPreferences(
             pinnedPackages = pinnedList,
             hiddenPackages = prefs[Keys.HIDDEN_PACKAGES] ?: emptySet(),
+            recentPackages = recentList,
             themePresetId = prefs[Keys.THEME_PRESET_ID] ?: "frosted_light",
             wallpaperMode = wallpaperMode,
             selectedBuiltInWallpaperId = prefs[Keys.BUILT_IN_WALLPAPER_ID] ?: "ocean_reef",
@@ -278,6 +285,14 @@ class LauncherPreferencesRepository(private val context: Context) {
             if (!prefs.contains(Keys.PINNED_PACKAGES) && defaultPackages.isNotEmpty()) {
                 prefs[Keys.PINNED_PACKAGES] = defaultPackages.joinToString("|")
             }
+        }
+    }
+
+    suspend fun recordRecentApp(packageName: String) {
+        context.launcherDataStore.edit { prefs ->
+            val current = prefs[Keys.RECENT_PACKAGES]?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
+            val updated = (listOf(packageName) + current.filter { it != packageName }).take(12)
+            prefs[Keys.RECENT_PACKAGES] = updated.joinToString("|")
         }
     }
 

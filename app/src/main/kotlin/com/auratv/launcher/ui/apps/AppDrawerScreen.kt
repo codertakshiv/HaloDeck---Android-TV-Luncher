@@ -88,6 +88,7 @@ fun AppDrawerScreen(
     }
 
     LaunchedEffect(focusRestoreTrigger) {
+        if (focusRestoreTrigger <= 0) return@LaunchedEffect
         val pkg = lastFocusedPackage?.takeIf { focusRequesters.containsKey(it) }
             ?: filteredApps.firstOrNull()?.packageName
             ?: return@LaunchedEffect

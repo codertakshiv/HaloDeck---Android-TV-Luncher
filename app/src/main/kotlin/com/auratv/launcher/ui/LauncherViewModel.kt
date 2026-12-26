@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.view.KeyEvent
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.auratv.launcher.connect.HaloConnectAuthManager
@@ -70,12 +71,14 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -92,6 +95,27 @@ enum class LauncherTab {
     CUSTOMIZE,
 }
 
+@Immutable
+data class AppsUiState(
+    val allApps: List<AppInfo> = emptyList(),
+    val visibleApps: List<AppInfo> = emptyList(),
+    val pinnedApps: List<AppInfo> = emptyList(),
+    val hiddenApps: List<AppInfo> = emptyList(),
+    val recentApps: List<AppInfo> = emptyList(),
+    val watchNextItems: List<TvProgramItem> = emptyList(),
+    val channelRows: List<TvChannelRow> = emptyList(),
+    val isUsingDemoChannels: Boolean = false,
+)
+
+@Immutable
+data class ThemePrefsUiState(
+    val preferences: LauncherPreferences = LauncherPreferences(),
+    val activeTheme: ThemePreset = ThemePresets.all.first(),
+    val isBrightWallpaper: Boolean = true,
+    val previewWallpaperId: String? = null,
+)
+
+@Immutable
 data class LauncherUiState(
     val activeTab: LauncherTab = LauncherTab.HOME,
     val allApps: List<AppInfo> = emptyList(),
@@ -108,7 +132,6 @@ data class LauncherUiState(
     val mediaPlayback: MediaPlaybackState = MediaPlaybackState(),
     val citySearchResults: List<GeoLocationResult> = emptyList(),
     val selectedAppForMenu: AppInfo? = null,
-    val lastFocusedPackage: String? = null,
     val previewWallpaperId: String? = null,
     val isBrightWallpaper: Boolean = true,
     val isUsingDemoChannels: Boolean = false,
@@ -170,9 +193,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val remoteKeyEvents: SharedFlow<Int> = _remoteKeyEvents.asSharedFlow()
 
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
+    val activeTabState: StateFlow<LauncherTab> = activeTab.asStateFlow()
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
-    private val lastFocusedPackage = MutableStateFlow<String?>(null)
-    private val recentPackages = MutableStateFlow<List<String>>(emptyList())
+    val lastFocusedPackage = MutableStateFlow<String?>(null)
     private val previewWallpaperId = MutableStateFlow<String?>(null)
     private val realWatchNext = MutableStateFlow<List<TvProgramItem>>(emptyList())
     private val realChannels = MutableStateFlow<List<TvChannelRow>>(emptyList())
@@ -309,47 +332,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         stopHaloConnectServer()
     }
 
-    val uiState: StateFlow<LauncherUiState> = combine(
-        activeTab,
+    // Split flows so each UI section recomposes only for its own data
+    val appsState: StateFlow<AppsUiState> = combine(
         appRepo.observeInstalledApps(),
-        prefsRepo.preferences,
-        timeSyncRepo.syncStatus,
-        selectedAppForMenu,
+        prefsRepo.preferences.map { listOf(it.hiddenPackages, it.pinnedPackages, it.recentPackages, it.showDemoChannels, it.showWatchNext) }.distinctUntilChanged(),
         realWatchNext,
         realChannels,
-        weatherFlow,
-        mediaPlaybackFlow,
-        citySearchResults,
-        lastFocusedPackage,
-        previewWallpaperId,
-        recentPackages,
-    ) { values ->
-        val tab = values[0] as LauncherTab
-        @Suppress("UNCHECKED_CAST")
-        val apps = values[1] as List<AppInfo>
-        val prefs = values[2] as LauncherPreferences
-        val syncStatus = values[3] as TimeSyncStatus
-        val menuApp = values[4] as AppInfo?
-        @Suppress("UNCHECKED_CAST")
-        val watchNextReal = values[5] as List<TvProgramItem>
-        @Suppress("UNCHECKED_CAST")
-        val channelsReal = values[6] as List<TvChannelRow>
-        val weather = values[7] as WeatherInfo
-        val media = values[8] as MediaPlaybackState
-        @Suppress("UNCHECKED_CAST")
-        val cities = values[9] as List<GeoLocationResult>
-        val lastFocused = values[10] as String?
-        val previewId = values[11] as String?
-        @Suppress("UNCHECKED_CAST")
-        val recentPkgs = values[12] as List<String>
-
+    ) { apps, _, watchNextReal, channelsReal ->
+        val prefs = latestPrefs.value
         val appByPkg = apps.associateBy { it.packageName }
         val visible = apps.filterNot { prefs.hiddenPackages.contains(it.packageName) }
         val hidden = apps.filter { prefs.hiddenPackages.contains(it.packageName) }
         val pinned = prefs.pinnedPackages
             .mapNotNull { pkg -> appByPkg[pkg] }
             .filterNot { prefs.hiddenPackages.contains(it.packageName) }
-        val recent = recentPkgs
+        val recent = prefs.recentPackages
             .mapNotNull { pkg -> appByPkg[pkg] }
             .filterNot { prefs.hiddenPackages.contains(it.packageName) }
 
@@ -367,22 +364,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             else -> emptyList()
         }
 
-        val resolvedTheme = ThemePresets.resolve(
-            context = getApplication(),
-            id = prefs.themePresetId,
-            accentOverride = prefs.accentColorOverride,
-            focusOverride = prefs.focusColorOverride,
-        )
-
-        val activeBuiltIn = WallpaperCatalog.resolveActiveWallpaper(prefs, resolvedTheme.isLight)
-        val isBright = when (prefs.wallpaperMode) {
-            WallpaperMode.BUILT_IN -> activeBuiltIn.info.isBright
-            WallpaperMode.PRESET -> resolvedTheme.isLight
-            else -> false
-        }
-
-        LauncherUiState(
-            activeTab = tab,
+        AppsUiState(
             allApps = apps,
             visibleApps = visible,
             pinnedApps = pinned,
@@ -390,27 +372,94 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             recentApps = recent,
             watchNextItems = watchNext,
             channelRows = channels,
+            isUsingDemoChannels = useDemo,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = AppsUiState(),
+    )
+
+    val themePrefsState: StateFlow<ThemePrefsUiState> = combine(
+        prefsRepo.preferences,
+        previewWallpaperId,
+    ) { prefs, previewId ->
+        val resolvedTheme = ThemePresets.resolve(
+            context = getApplication(),
+            id = prefs.themePresetId,
+            accentOverride = prefs.accentColorOverride,
+            focusOverride = prefs.focusColorOverride,
+        )
+        val activeBuiltIn = WallpaperCatalog.resolveActiveWallpaper(prefs, resolvedTheme.isLight)
+        val isBright = when (prefs.wallpaperMode) {
+            WallpaperMode.BUILT_IN -> activeBuiltIn.info.isBright
+            WallpaperMode.PRESET -> resolvedTheme.isLight
+            else -> false
+        }
+        ThemePrefsUiState(
             preferences = prefs,
             activeTheme = resolvedTheme,
-            systemStatus = statusRepo.readCurrentStatus(prefs, timeSyncRepo),
+            isBrightWallpaper = isBright,
+            previewWallpaperId = previewId,
+        )
+    }.flowOn(Dispatchers.Default).stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = ThemePrefsUiState(),
+    )
+
+    val weatherState: StateFlow<WeatherInfo> = weatherFlow.asStateFlow()
+    val mediaState: StateFlow<MediaPlaybackState> = mediaPlaybackFlow
+
+    val uiState: StateFlow<LauncherUiState> = combine(
+        activeTab,
+        appsState,
+        themePrefsState,
+        timeSyncRepo.syncStatus,
+        selectedAppForMenu,
+        weatherFlow,
+        mediaPlaybackFlow,
+        citySearchResults,
+    ) { values ->
+        val tab = values[0] as LauncherTab
+        val apps = values[1] as AppsUiState
+        val tp = values[2] as ThemePrefsUiState
+        val syncStatus = values[3] as TimeSyncStatus
+        val menuApp = values[4] as AppInfo?
+        val weather = values[5] as WeatherInfo
+        val media = values[6] as MediaPlaybackState
+        @Suppress("UNCHECKED_CAST")
+        val cities = values[7] as List<GeoLocationResult>
+
+        LauncherUiState(
+            activeTab = tab,
+            allApps = apps.allApps,
+            visibleApps = apps.visibleApps,
+            pinnedApps = apps.pinnedApps,
+            hiddenApps = apps.hiddenApps,
+            recentApps = apps.recentApps,
+            watchNextItems = apps.watchNextItems,
+            channelRows = apps.channelRows,
+            preferences = tp.preferences,
+            activeTheme = tp.activeTheme,
+            systemStatus = statusRepo.readCurrentStatus(tp.preferences, timeSyncRepo),
             weatherInfo = weather,
             mediaPlayback = media,
             citySearchResults = cities,
             selectedAppForMenu = menuApp,
-            lastFocusedPackage = lastFocused,
-            previewWallpaperId = previewId,
-            isBrightWallpaper = isBright,
-            isUsingDemoChannels = useDemo,
+            previewWallpaperId = tp.previewWallpaperId,
+            isBrightWallpaper = tp.isBrightWallpaper,
+            isUsingDemoChannels = apps.isUsingDemoChannels,
             timeSyncStatus = syncStatus,
         )
-    }.stateIn(
+    }.flowOn(Dispatchers.Default).stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = LauncherUiState(),
     )
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.Default) {
             uiState.collect {
                 connectServer?.broadcastState()
             }
@@ -491,7 +540,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchApp(packageName: String) {
         lastFocusedPackage.value = packageName
-        recentPackages.value = (listOf(packageName) + recentPackages.value.filter { it != packageName }).take(12)
+        viewModelScope.launch { prefsRepo.recordRecentApp(packageName) }
         appRepo.launchApp(packageName)
     }
 
@@ -958,9 +1007,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     pendingPairingRequest.value = request
                 }
                 override fun currentTvName(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
-                override fun currentStateJson(): JSONObject = buildRemoteStateJson()
+                override fun currentStateJson(includeApps: Boolean): JSONObject = buildRemoteStateJson(includeApps)
+                override fun currentAppsVersion(): Int {
+                    val apps = appsState.value.allApps
+                    val prefs = themePrefsState.value.preferences
+                    return (apps.size * 31 + prefs.pinnedPackages.hashCode()) * 31 + prefs.hiddenPackages.hashCode()
+                }
                 override fun getAppByPackage(packageName: String): AppInfo? =
-                    uiState.value.allApps.firstOrNull { it.packageName == packageName }
+                    appsState.value.allApps.firstOrNull { it.packageName == packageName }
             }
 
             var started = false
@@ -1031,11 +1085,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 onSpotlightQueryChange(payload.optString("text"))
             }
             "TEXT_SUBMIT" -> {
-                if (!isSpotlightOpen.value) openSpotlight()
                 val text = payload.optString("text")
-                onSpotlightQueryChange(text)
-                val first = spotlightResults.value.values.flatten().firstOrNull()
-                if (first != null) executeSpotlightItem(first)
+                viewModelScope.launch {
+                    if (!isSpotlightOpen.value) isSpotlightOpen.value = true
+                    if (spotlightIndexDirty || spotlightIndex.value.isEmpty()) {
+                        val apps = appsState.value.allApps
+                        val widgets = themePrefsState.value.preferences.widgetConfigs
+                        spotlightIndex.value = spotlightEngine.buildIndex(getApplication(), apps, widgets)
+                        spotlightIndexDirty = false
+                    }
+                    spotlightQuery.value = text
+                    val results = spotlightEngine.search(text, spotlightIndex.value)
+                    spotlightResults.value = results
+                    val first = results.values.flatten().firstOrNull()
+                    if (first != null) executeSpotlightItem(first)
+                }
             }
             "LAUNCH_APP" -> launchApp(payload.optString("packageName"))
             "TOGGLE_PIN" -> togglePin(payload.optString("packageName"))
@@ -1065,53 +1129,45 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun buildRemoteStateJson(): JSONObject {
-        val state = uiState.value
-        val prefs = state.preferences
-        val pinnedSet = prefs.pinnedPackages.toSet()
-        val hiddenSet = prefs.hiddenPackages
-
-        val appsArr = JSONArray()
-        state.allApps.forEach { app ->
-            appsArr.put(
-                JSONObject().apply {
-                    put("packageName", app.packageName)
-                    put("label", app.label)
-                    put("isTvApp", app.isTvApp)
-                    put("pinned", pinnedSet.contains(app.packageName))
-                    put("hidden", hiddenSet.contains(app.packageName))
-                }
-            )
-        }
-
-        val themesArr = JSONArray()
-        ThemePresets.all.forEach { t ->
-            themesArr.put(JSONObject().apply { put("id", t.id); put("name", t.name) })
-        }
-
-        val wpArr = JSONArray()
-        WallpaperCatalog.all.forEach { w ->
-            wpArr.put(JSONObject().apply { put("id", w.info.id); put("name", w.info.name) })
-        }
-
-        val h = deviceHealthRepo.readSnapshot()
+    private fun buildRemoteStateJson(includeApps: Boolean): JSONObject {
+        val apps = appsState.value
+        val tp = themePrefsState.value
+        val prefs = tp.preferences
         val sp = speedTestProgress.value
 
         return JSONObject().apply {
             put("activeThemeId", prefs.themePresetId)
-            put("isLightTheme", state.activeTheme.isLight)
+            put("isLightTheme", tp.activeTheme.isLight)
             put("activeWallpaperId", prefs.selectedBuiltInWallpaperId)
             put("appCardStyle", prefs.appCardStyle.label)
             put("navMode", prefs.navigationPerformanceMode.label)
-            put("apps", appsArr)
+            if (includeApps) {
+                val pinnedSet = prefs.pinnedPackages.toSet()
+                val hiddenSet = prefs.hiddenPackages
+                val appsArr = JSONArray()
+                apps.allApps.forEach { app ->
+                    appsArr.put(
+                        JSONObject().apply {
+                            put("packageName", app.packageName)
+                            put("label", app.label)
+                            put("isTvApp", app.isTvApp)
+                            put("pinned", pinnedSet.contains(app.packageName))
+                            put("hidden", hiddenSet.contains(app.packageName))
+                        }
+                    )
+                }
+                put("apps", appsArr)
+            }
+            val themesArr = JSONArray()
+            ThemePresets.all.forEach { t ->
+                themesArr.put(JSONObject().apply { put("id", t.id); put("name", t.name) })
+            }
+            val wpArr = JSONArray()
+            WallpaperCatalog.all.forEach { w ->
+                wpArr.put(JSONObject().apply { put("id", w.info.id); put("name", w.info.name) })
+            }
             put("themes", themesArr)
             put("wallpapers", wpArr)
-            put("health", JSONObject().apply {
-                put("model", "${h.manufacturer} ${h.model}")
-                put("ramAvailMb", h.availableRamMb)
-                put("ramTotalMb", h.totalRamMb)
-                put("storageAvailGb", String.format(Locale.US, "%.1f", h.availableStorageGb))
-            })
             put("speedTest", JSONObject().apply {
                 put("phase", sp.phase.name)
                 put("downloadMbps", String.format(Locale.US, "%.1f", sp.downloadMbps))

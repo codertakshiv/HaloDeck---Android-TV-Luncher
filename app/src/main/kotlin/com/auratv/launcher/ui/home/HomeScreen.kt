@@ -4,8 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +41,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -50,6 +49,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -58,17 +59,28 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import coil.compose.AsyncImage
+import com.auratv.launcher.data.AppCardStyle
 import com.auratv.launcher.data.AppIconCache
 import com.auratv.launcher.data.AppInfo
+import com.auratv.launcher.data.MediaPlaybackState
+import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.ThemePreset
 import com.auratv.launcher.data.TvProgramItem
-import com.auratv.launcher.ui.LauncherUiState
+import com.auratv.launcher.data.WeatherInfo
+import com.auratv.launcher.ui.AppsUiState
+import com.auratv.launcher.ui.ThemePrefsUiState
 import com.auratv.launcher.ui.components.BentoWidgetsRow
 import com.auratv.launcher.ui.components.preBlurredBackdrop
+import com.auratv.launcher.ui.components.rememberPreBlurredBackdrop
 
 @Composable
 fun HomeScreen(
-    uiState: LauncherUiState,
+    appsState: AppsUiState,
+    themePrefsState: ThemePrefsUiState,
+    mediaState: MediaPlaybackState,
+    weatherState: WeatherInfo,
+    systemStatus: SystemStatus,
+    getLastFocusedPackage: () -> String?,
     scale: Float = 1f,
     listState: LazyListState = rememberLazyListState(),
     onLaunchApp: (AppInfo) -> Unit,
@@ -86,23 +98,26 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val s = scale
-    val theme = uiState.activeTheme
-    val prefs = uiState.preferences
+    val theme = themePrefsState.activeTheme
+    val prefs = themePrefsState.preferences
+    val rootView = LocalView.current
+    val rootW = rootView.width.toFloat().coerceAtLeast(1f)
+    val rootH = rootView.height.toFloat().coerceAtLeast(1f)
+    val blurredBackdrop = rememberPreBlurredBackdrop(theme, prefs)
 
-    val homeApps = remember(uiState.pinnedApps, uiState.visibleApps) {
-        if (uiState.pinnedApps.isNotEmpty()) uiState.pinnedApps else uiState.visibleApps
+    val homeApps = remember(appsState.pinnedApps, appsState.visibleApps) {
+        if (appsState.pinnedApps.isNotEmpty()) appsState.pinnedApps else appsState.visibleApps
     }
 
-    val hasRealWatchNext = !uiState.isUsingDemoChannels && uiState.watchNextItems.isNotEmpty()
-    val recentFallbackApps = remember(uiState.recentApps, homeApps, uiState.visibleApps) {
-        (uiState.recentApps + homeApps + uiState.visibleApps).distinctBy { it.packageName }.take(8)
+    val hasRealWatchNext = !appsState.isUsingDemoChannels && appsState.watchNextItems.isNotEmpty()
+    val recentFallbackApps = remember(appsState.recentApps, homeApps, appsState.visibleApps) {
+        (appsState.recentApps + homeApps + appsState.visibleApps).distinctBy { it.packageName }.take(8)
     }
 
-    val media = uiState.mediaPlayback
-    val hasActiveMedia = media.hasActiveSession && media.title.isNotBlank() && media.title != "No media playing"
-    val lastUsedApp = remember(uiState.recentApps, uiState.lastFocusedPackage, homeApps) {
-        uiState.recentApps.firstOrNull()
-            ?: uiState.lastFocusedPackage?.let { pkg -> homeApps.firstOrNull { it.packageName == pkg } }
+    val hasActiveMedia = mediaState.hasActiveSession && mediaState.title.isNotBlank() && mediaState.title != "No media playing"
+    val lastUsedApp = remember(appsState.recentApps, homeApps) {
+        appsState.recentApps.firstOrNull()
+            ?: getLastFocusedPackage()?.let { pkg -> homeApps.firstOrNull { it.packageName == pkg } }
             ?: homeApps.firstOrNull()
     }
 
@@ -111,8 +126,11 @@ fun HomeScreen(
     }
     val featuredBtnFocus = remember { FocusRequester() }
 
+    // Only restore focus into the Home content when an overlay/dialog closes (focusRestoreTrigger > 0),
+    // never when switching tabs from the top bar.
     LaunchedEffect(focusRestoreTrigger) {
-        val pkg = uiState.lastFocusedPackage?.takeIf { focusRequesters.containsKey(it) }
+        if (focusRestoreTrigger <= 0) return@LaunchedEffect
+        val pkg = getLastFocusedPackage()?.takeIf { focusRequesters.containsKey(it) }
             ?: homeApps.firstOrNull()?.packageName
         val req = pkg?.let { focusRequesters[it] } ?: featuredBtnFocus
         runCatching { req.requestFocus() }
@@ -120,6 +138,7 @@ fun HomeScreen(
 
     val sideMargin = (42f * s).dp
     val cardGap = (15f * s).dp
+    val useBannerMode = prefs.appCardStyle == AppCardStyle.ORIGINAL_BANNERS
     val hasEnabledWidgets = prefs.showWidgets && prefs.widgetConfigs.any { it.enabled }
 
     LazyColumn(
@@ -127,18 +146,18 @@ fun HomeScreen(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = (15f * s).dp, bottom = (36f * s).dp),
     ) {
-        // 2. Featured card: x=42, y=78, 876x213, inner padding 30
+        // Featured card: x=42, y=78, 876x213, inner padding 30
         item(key = "featured_card") {
             val featuredTitle = when {
-                hasActiveMedia -> media.title
+                hasActiveMedia -> mediaState.title
                 lastUsedApp != null -> lastUsedApp.label
                 else -> "HaloDeck"
             }
             val featuredSubtitle = when {
                 hasActiveMedia -> listOfNotNull(
-                    media.artist.takeIf { it.isNotBlank() },
-                    media.album.takeIf { it.isNotBlank() },
-                ).joinToString(" \u00B7 ").ifBlank { if (media.isPlaying) "Now Playing" else "Paused" }
+                    mediaState.artist.takeIf { it.isNotBlank() },
+                    mediaState.album.takeIf { it.isNotBlank() },
+                ).joinToString(" \u00B7 ").ifBlank { if (mediaState.isPlaying) "Now Playing" else "Paused" }
                 lastUsedApp != null -> "Recently used app"
                 else -> "Simple. Smart. Seamless."
             }
@@ -149,6 +168,9 @@ fun HomeScreen(
                 subtitle = featuredSubtitle,
                 buttonLabel = actionLabel,
                 themePreset = theme,
+                blurredBackdrop = blurredBackdrop,
+                rootWidthPx = rootW,
+                rootHeightPx = rootH,
                 scale = s,
                 buttonFocusRequester = featuredBtnFocus,
                 onAction = {
@@ -165,7 +187,7 @@ fun HomeScreen(
             )
         }
 
-        // 3. "Your apps" label: 18sp bold, centred vertically at y=316
+        // "Your apps" label: 18sp bold, y=316
         item(key = "your_apps_label") {
             Box(
                 modifier = Modifier
@@ -181,7 +203,7 @@ fun HomeScreen(
             }
         }
 
-        // 4. App row: y=342, six cards of 133x75, gap 15, horizontal scroll, no names under cards
+        // App row: y=342, six cards of 133x75, gap 15, horizontal scroll, no names under cards
         item(key = "apps_row") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = sideMargin),
@@ -193,7 +215,11 @@ fun HomeScreen(
                         app = app,
                         width = (133f * s).dp,
                         height = (75f * s).dp,
+                        useBannerMode = useBannerMode,
                         themePreset = theme,
+                        blurredBackdrop = blurredBackdrop,
+                        rootWidthPx = rootW,
+                        rootHeightPx = rootH,
                         scale = s,
                         onFocused = { onAppFocused(app.packageName) },
                         onClick = { onLaunchApp(app) },
@@ -204,7 +230,7 @@ fun HomeScreen(
             }
         }
 
-        // 5. "Continue watching" / "Recent" label: 18sp bold, centred vertically at y=444
+        // "Continue watching" / "Recent" label: 18sp bold, y=444
         item(key = "bottom_row_label") {
             Box(
                 modifier = Modifier
@@ -220,7 +246,7 @@ fun HomeScreen(
             }
         }
 
-        // 6. Bottom row: y=470, cards 207x117, gap 15, cut off by screen edge; scrolls up when focused
+        // Bottom row: y=470, cards 207x117, gap 15, cut off by screen edge; scrolls up when focused
         item(key = "bottom_row") {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = sideMargin),
@@ -228,12 +254,15 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 if (hasRealWatchNext) {
-                    items(uiState.watchNextItems, key = { "wn_${it.id}" }) { program ->
+                    items(appsState.watchNextItems, key = { "wn_${it.id}" }) { program ->
                         MockupWatchCard(
                             program = program,
                             width = (207f * s).dp,
                             height = (117f * s).dp,
                             themePreset = theme,
+                            blurredBackdrop = blurredBackdrop,
+                            rootWidthPx = rootW,
+                            rootHeightPx = rootH,
                             scale = s,
                             onClick = { onLaunchProgram(program) },
                         )
@@ -244,7 +273,11 @@ fun HomeScreen(
                             app = app,
                             width = (207f * s).dp,
                             height = (117f * s).dp,
+                            useBannerMode = useBannerMode,
                             themePreset = theme,
+                            blurredBackdrop = blurredBackdrop,
+                            rootWidthPx = rootW,
+                            rootHeightPx = rootH,
                             scale = s,
                             onFocused = { onAppFocused(app.packageName) },
                             onClick = { onLaunchApp(app) },
@@ -267,12 +300,12 @@ fun HomeScreen(
                     modifier = Modifier.padding(start = sideMargin, bottom = (12f * s).dp),
                 )
                 BentoWidgetsRow(
-                    weather = uiState.weatherInfo,
-                    media = uiState.mediaPlayback,
-                    systemStatus = uiState.systemStatus,
+                    weather = weatherState,
+                    media = mediaState,
+                    systemStatus = systemStatus,
                     preferences = prefs,
                     themePreset = theme,
-                    isBrightWallpaper = uiState.isBrightWallpaper,
+                    isBrightWallpaper = themePrefsState.isBrightWallpaper,
                     onMediaPlayPause = onMediaPlayPause,
                     onMediaNext = onMediaNext,
                     onMediaPrevious = onMediaPrevious,
@@ -303,6 +336,9 @@ fun HomeScreen(
                     subtitle = "Pair smartphone remote",
                     icon = Icons.Rounded.QrCode2,
                     themePreset = theme,
+                    blurredBackdrop = blurredBackdrop,
+                    rootWidthPx = rootW,
+                    rootHeightPx = rootH,
                     scale = s,
                     onClick = onOpenHaloConnect,
                     modifier = Modifier.weight(1f),
@@ -312,6 +348,9 @@ fun HomeScreen(
                     subtitle = "Volume, sleep timer & speed test",
                     icon = Icons.Rounded.Tune,
                     themePreset = theme,
+                    blurredBackdrop = blurredBackdrop,
+                    rootWidthPx = rootW,
+                    rootHeightPx = rootH,
                     scale = s,
                     onClick = onOpenControlCenter,
                     modifier = Modifier.weight(1f),
@@ -321,6 +360,9 @@ fun HomeScreen(
                     subtitle = "Manage weather & dashboard",
                     icon = Icons.Rounded.Widgets,
                     themePreset = theme,
+                    blurredBackdrop = blurredBackdrop,
+                    rootWidthPx = rootW,
+                    rootHeightPx = rootH,
                     scale = s,
                     onClick = onOpenWidgets,
                     modifier = Modifier.weight(1f),
@@ -336,21 +378,24 @@ private fun FeaturedGlassCard(
     subtitle: String,
     buttonLabel: String,
     themePreset: ThemePreset,
+    blurredBackdrop: ImageBitmap?,
+    rootWidthPx: Float,
+    rootHeightPx: Float,
     scale: Float,
     buttonFocusRequester: FocusRequester,
     onAction: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val shape = RoundedCornerShape(themePreset.cornerRadiusDp.dp)
+    val shape = RoundedCornerShape((themePreset.cornerRadiusDp * scale).dp)
     var btnFocused by remember { mutableStateOf(false) }
 
     Box(
         modifier = modifier
-            .shadow(elevation = 10.dp, shape = shape, clip = false)
+            .shadow(elevation = (if (btnFocused) 10f else 2f * scale).dp, shape = shape, clip = false)
             .clip(shape)
-            .preBlurredBackdrop(themePreset)
+            .preBlurredBackdrop(blurredBackdrop, rootWidthPx, rootHeightPx)
             .background(themePreset.cardFillColor)
-            .border(1.5.dp, themePreset.cardBorderColor, shape)
+            .border((1.5f * scale).dp, themePreset.cardBorderColor, shape)
             .padding((30f * scale).dp),
     ) {
         Column(
@@ -385,7 +430,7 @@ private fun FeaturedGlassCard(
                     .background(themePreset.accentColor)
                     .then(
                         if (btnFocused) {
-                            Modifier.border(4.dp, themePreset.textColor, pillShape)
+                            Modifier.border((4f * scale).dp, themePreset.textColor, pillShape)
                         } else {
                             Modifier
                         }
@@ -412,7 +457,11 @@ private fun MockupAppCard(
     app: AppInfo,
     width: Dp,
     height: Dp,
+    useBannerMode: Boolean,
     themePreset: ThemePreset,
+    blurredBackdrop: ImageBitmap?,
+    rootWidthPx: Float,
+    rootHeightPx: Float,
     scale: Float,
     onFocused: () -> Unit,
     onClick: () -> Unit,
@@ -420,31 +469,46 @@ private fun MockupAppCard(
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(themePreset.cornerRadiusDp.dp)
+    val shape = RoundedCornerShape((themePreset.cornerRadiusDp * scale).dp)
 
-    val iconKey = "i_${app.packageName}"
-    var iconBitmap by remember(app.packageName) {
+    val density = LocalDensity.current
+    val bannerW = with(density) { width.roundToPx() }.coerceAtLeast(1)
+    val bannerH = with(density) { height.roundToPx() }.coerceAtLeast(1)
+    val iconPx = with(density) { (26f * scale).dp.roundToPx() }.coerceAtLeast(1)
+
+    val bannerKey = "b_${app.packageName}_${bannerW}x${bannerH}"
+    val iconKey = "i_${app.packageName}_${iconPx}"
+
+    var bannerBitmap by remember(bannerKey) {
+        mutableStateOf<ImageBitmap?>(AppIconCache.getCached(bannerKey))
+    }
+    var iconBitmap by remember(iconKey) {
         mutableStateOf<ImageBitmap?>(AppIconCache.getCached(iconKey))
     }
-    LaunchedEffect(app.packageName) {
-        if (iconBitmap == null && app.icon != null) {
-            iconBitmap = AppIconCache.getOrLoad(iconKey, app.icon, 96, 96)
+
+    LaunchedEffect(bannerKey, useBannerMode) {
+        if (useBannerMode && app.banner != null && bannerBitmap == null) {
+            bannerBitmap = AppIconCache.getOrLoad(bannerKey, app.banner, bannerW, bannerH)
         }
+        if (iconBitmap == null && app.icon != null) {
+            iconBitmap = AppIconCache.getOrLoad(iconKey, app.icon, iconPx, iconPx)
+        }
+    }
+
+    val shadowMod = if (isFocused) {
+        Modifier.shadow(elevation = (10f * scale).dp, shape = shape, clip = false)
+    } else {
+        Modifier
     }
 
     Box(
         modifier = modifier
             .width(width)
             .height(height)
-            .shadow(elevation = if (isFocused) 12.dp else 8.dp, shape = shape, clip = false)
+            .then(shadowMod)
             .clip(shape)
-            .preBlurredBackdrop(themePreset)
+            .preBlurredBackdrop(blurredBackdrop, rootWidthPx, rootHeightPx)
             .background(if (isFocused) themePreset.accentColor else themePreset.cardFillColor)
-            .border(
-                width = if (isFocused) 4.dp else 1.5.dp,
-                color = if (isFocused) themePreset.textColor else themePreset.cardBorderColor,
-                shape = shape,
-            )
             .onFocusChanged {
                 isFocused = it.isFocused
                 if (it.isFocused) onFocused()
@@ -460,33 +524,54 @@ private fun MockupAppCard(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-            )
-            .padding(horizontal = (10f * scale).dp),
+            ),
         contentAlignment = Alignment.Center,
     ) {
-        val textColor = if (isFocused) themePreset.onAccentColor else themePreset.textColor
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
-        ) {
-            iconBitmap?.let { bmp ->
-                Image(
-                    bitmap = bmp,
-                    contentDescription = app.label,
-                    modifier = Modifier
-                        .size((26f * scale).dp)
-                        .clip(RoundedCornerShape((6f * scale).dp)),
+        val bBmp = if (useBannerMode) bannerBitmap else null
+        if (bBmp != null) {
+            Image(
+                bitmap = bBmp,
+                contentDescription = app.label,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            val textColor = if (isFocused) themePreset.onAccentColor else themePreset.textColor
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy((8f * scale).dp),
+                modifier = Modifier.padding(horizontal = (10f * scale).dp),
+            ) {
+                iconBitmap?.let { bmp ->
+                    Image(
+                        bitmap = bmp,
+                        contentDescription = app.label,
+                        modifier = Modifier
+                            .size((26f * scale).dp)
+                            .clip(RoundedCornerShape((6f * scale).dp)),
+                    )
+                }
+                Text(
+                    text = app.label,
+                    color = textColor,
+                    fontSize = (14f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = app.label,
-                color = textColor,
-                fontSize = (14f * scale).sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
+
+        // Draw border above banner/content so focused 4dp outline is always crisp
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(
+                    width = (if (isFocused) 4f else 1.5f * scale).dp,
+                    color = if (isFocused) themePreset.textColor else themePreset.cardBorderColor,
+                    shape = shape,
+                ),
+        )
     }
 }
 
@@ -496,22 +581,25 @@ private fun MockupWatchCard(
     width: Dp,
     height: Dp,
     themePreset: ThemePreset,
+    blurredBackdrop: ImageBitmap?,
+    rootWidthPx: Float,
+    rootHeightPx: Float,
     scale: Float,
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(themePreset.cornerRadiusDp.dp)
+    val shape = RoundedCornerShape((themePreset.cornerRadiusDp * scale).dp)
 
     Box(
         modifier = Modifier
             .width(width)
             .height(height)
-            .shadow(elevation = if (isFocused) 12.dp else 8.dp, shape = shape, clip = false)
+            .then(if (isFocused) Modifier.shadow(elevation = (10f * scale).dp, shape = shape, clip = false) else Modifier)
             .clip(shape)
-            .preBlurredBackdrop(themePreset)
+            .preBlurredBackdrop(blurredBackdrop, rootWidthPx, rootHeightPx)
             .background(if (isFocused) themePreset.accentColor else themePreset.cardFillColor)
             .border(
-                width = if (isFocused) 4.dp else 1.5.dp,
+                width = ((if (isFocused) 4f else 1.5f) * scale).dp,
                 color = if (isFocused) themePreset.textColor else themePreset.cardBorderColor,
                 shape = shape,
             )
@@ -545,23 +633,26 @@ private fun QuickSectionCard(
     subtitle: String,
     icon: ImageVector,
     themePreset: ThemePreset,
+    blurredBackdrop: ImageBitmap?,
+    rootWidthPx: Float,
+    rootHeightPx: Float,
     scale: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(themePreset.cornerRadiusDp.dp)
+    val shape = RoundedCornerShape((themePreset.cornerRadiusDp * scale).dp)
     val fg = if (isFocused) themePreset.onAccentColor else themePreset.textColor
 
     Row(
         modifier = modifier
             .height((76f * scale).dp)
-            .shadow(elevation = if (isFocused) 12.dp else 8.dp, shape = shape, clip = false)
+            .then(if (isFocused) Modifier.shadow(elevation = (10f * scale).dp, shape = shape, clip = false) else Modifier)
             .clip(shape)
-            .preBlurredBackdrop(themePreset)
+            .preBlurredBackdrop(blurredBackdrop, rootWidthPx, rootHeightPx)
             .background(if (isFocused) themePreset.accentColor else themePreset.cardFillColor)
             .border(
-                width = if (isFocused) 4.dp else 1.5.dp,
+                width = ((if (isFocused) 4f else 1.5f) * scale).dp,
                 color = if (isFocused) themePreset.textColor else themePreset.cardBorderColor,
                 shape = shape,
             )

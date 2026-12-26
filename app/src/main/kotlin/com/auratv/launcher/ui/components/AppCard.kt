@@ -120,6 +120,12 @@ fun AppCard(
         BorderStroke(1.5.dp, themePreset.cardBorderColor)
     }
 
+    val shadowMod = if (isFocused) {
+        Modifier.shadow(elevation = 10.dp, shape = shape, clip = false)
+    } else {
+        Modifier
+    }
+
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -134,9 +140,9 @@ fun AppCard(
                     scaleX = animScale
                     scaleY = animScale
                 }
-                .shadow(elevation = if (isFocused) 14.dp else 8.dp, shape = shape, clip = false)
+                .then(shadowMod)
                 .clip(shape)
-                .preBlurredBackdrop(themePreset)
+                .preBlurredBackdrop(themePreset, preferences)
                 .background(if (isFocused) themePreset.accentColor else themePreset.cardFillColor)
                 .border(borderStroke, shape)
                 .onFocusChanged {
