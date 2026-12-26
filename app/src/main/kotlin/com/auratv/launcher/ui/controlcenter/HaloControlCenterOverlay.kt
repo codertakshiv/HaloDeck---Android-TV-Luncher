@@ -512,7 +512,7 @@ private fun CCIconBtn(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isFocused || active) Color(0xFF06101A) else Color.White,
+            tint = if (isFocused || active) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -547,7 +547,7 @@ private fun CCActionChip(
     ) {
         Text(
             text = label,
-            color = if (isFocused) Color(0xFF06101A) else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
         )

@@ -205,7 +205,7 @@ private fun DialogActionItem(
             containerColor = Color.White.copy(alpha = 0.08f),
             focusedContainerColor = themePreset.accentColor,
             contentColor = tint,
-            focusedContentColor = Color(0xFF06101A),
+            focusedContentColor = com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(

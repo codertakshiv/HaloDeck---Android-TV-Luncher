@@ -488,13 +488,13 @@ private fun SpotlightChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isFocused) Color(0xFF06101A) else Color.White,
+                tint = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
                 modifier = Modifier.size(14.dp),
             )
         }
         Text(
             text = label,
-            color = if (isFocused) Color(0xFF06101A) else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -532,7 +532,7 @@ private fun SpotlightIconBtn(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isFocused) Color(0xFF06101A) else Color.White,
+            tint = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
             modifier = Modifier.size(18.dp),
         )
     }

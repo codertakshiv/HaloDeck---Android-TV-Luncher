@@ -248,7 +248,7 @@ private fun MusicWidgetCard(
                     containerColor = Color.White.copy(alpha = 0.12f),
                     focusedContainerColor = themePreset.accentColor,
                     contentColor = primaryText,
-                    focusedContentColor = Color(0xFF06101A),
+                    focusedContentColor = com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor,
                 ),
                 border = ClickableSurfaceDefaults.border(
                     focusedBorder = Border(BorderStroke(2.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(50)),
@@ -298,7 +298,7 @@ private fun MediaControlBtn(
             containerColor = Color.White.copy(alpha = 0.10f),
             focusedContainerColor = themePreset.accentColor,
             contentColor = tint,
-            focusedContentColor = Color(0xFF06101A),
+            focusedContentColor = com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, themePreset.focusBorderColor), shape = CircleShape),

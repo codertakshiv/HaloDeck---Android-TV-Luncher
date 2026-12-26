@@ -98,6 +98,7 @@ data class LauncherUiState(
     val visibleApps: List<AppInfo> = emptyList(),
     val pinnedApps: List<AppInfo> = emptyList(),
     val hiddenApps: List<AppInfo> = emptyList(),
+    val recentApps: List<AppInfo> = emptyList(),
     val watchNextItems: List<TvProgramItem> = emptyList(),
     val channelRows: List<TvChannelRow> = emptyList(),
     val preferences: LauncherPreferences = LauncherPreferences(),
@@ -171,6 +172,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val activeTab = MutableStateFlow(LauncherTab.HOME)
     private val selectedAppForMenu = MutableStateFlow<AppInfo?>(null)
     private val lastFocusedPackage = MutableStateFlow<String?>(null)
+    private val recentPackages = MutableStateFlow<List<String>>(emptyList())
     private val previewWallpaperId = MutableStateFlow<String?>(null)
     private val realWatchNext = MutableStateFlow<List<TvProgramItem>>(emptyList())
     private val realChannels = MutableStateFlow<List<TvChannelRow>>(emptyList())
@@ -320,6 +322,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         citySearchResults,
         lastFocusedPackage,
         previewWallpaperId,
+        recentPackages,
     ) { values ->
         val tab = values[0] as LauncherTab
         @Suppress("UNCHECKED_CAST")
@@ -337,11 +340,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val cities = values[9] as List<GeoLocationResult>
         val lastFocused = values[10] as String?
         val previewId = values[11] as String?
+        @Suppress("UNCHECKED_CAST")
+        val recentPkgs = values[12] as List<String>
 
         val appByPkg = apps.associateBy { it.packageName }
         val visible = apps.filterNot { prefs.hiddenPackages.contains(it.packageName) }
         val hidden = apps.filter { prefs.hiddenPackages.contains(it.packageName) }
         val pinned = prefs.pinnedPackages
+            .mapNotNull { pkg -> appByPkg[pkg] }
+            .filterNot { prefs.hiddenPackages.contains(it.packageName) }
+        val recent = recentPkgs
             .mapNotNull { pkg -> appByPkg[pkg] }
             .filterNot { prefs.hiddenPackages.contains(it.packageName) }
 
@@ -379,6 +387,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             visibleApps = visible,
             pinnedApps = pinned,
             hiddenApps = hidden,
+            recentApps = recent,
             watchNextItems = watchNext,
             channelRows = channels,
             preferences = prefs,
@@ -482,6 +491,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun launchApp(packageName: String) {
         lastFocusedPackage.value = packageName
+        recentPackages.value = (listOf(packageName) + recentPackages.value.filter { it != packageName }).take(12)
         appRepo.launchApp(packageName)
     }
 

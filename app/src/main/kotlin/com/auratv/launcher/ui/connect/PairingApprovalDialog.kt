@@ -138,7 +138,7 @@ private fun ApprovalBtn(
     ) {
         Text(
             text = label,
-            color = if (isFocused) Color(0xFF06101A) else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,
         )

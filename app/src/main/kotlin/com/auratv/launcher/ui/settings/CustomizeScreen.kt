@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -758,13 +759,13 @@ private fun WallpaperThumbnailCard(
                             .background(themePreset.accentColor),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Check, "Selected", tint = Color(0xFF06101A), modifier = Modifier.size(13.dp))
+                        Icon(Icons.Rounded.Check, "Selected", tint = themePreset.onAccentColor, modifier = Modifier.size(13.dp))
                     }
                 }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
-        Text(text = asset.info.name, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(text = asset.info.name, color = themePreset.textColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -780,16 +781,16 @@ private fun SimpleChip(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) themePreset.accentColor.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.10f),
+            containerColor = if (selected) themePreset.accentColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = if (selected) themePreset.onAccentColor else themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, if (selected) themePreset.accentColor else Color.White.copy(alpha = 0.16f)), shape = RoundedCornerShape(50)),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(50)),
+            border = Border(BorderStroke(1.5.dp, if (selected) themePreset.accentColor else themePreset.cardBorderColor), shape = RoundedCornerShape(50)),
+            focusedBorder = Border(BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(50)),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {
         Text(
             text = label,
@@ -804,7 +805,7 @@ private fun SimpleChip(
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        color = Color.White.copy(alpha = 0.90f),
+        color = com.auratv.launcher.ui.theme.LocalHaloTheme.current.textColor.copy(alpha = 0.92f),
         fontSize = 15.sp,
         fontWeight = FontWeight.SemiBold,
     )
@@ -846,12 +847,12 @@ private fun ThemePresetCard(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    Icon(Icons.Rounded.Check, "Selected", tint = Color(0xFF06101A), modifier = Modifier.size(12.dp))
+                    Icon(Icons.Rounded.Check, "Selected", tint = preset.onAccentColor, modifier = Modifier.size(12.dp))
                 }
             }
             Text(
                 text = preset.name,
-                color = if (preset.isLight) Color(0xFF0F172A) else Color.White,
+                color = preset.textColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.align(Alignment.BottomStart),
@@ -873,14 +874,14 @@ private fun ColorChip(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f),
+            containerColor = if (selected) themePreset.accentColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = if (selected) themePreset.onAccentColor else themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, if (selected) color else Color.White.copy(alpha = 0.14f)), shape = RoundedCornerShape(50)),
-            focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(50)),
+            border = Border(BorderStroke(1.5.dp, if (selected) color else themePreset.cardBorderColor), shape = RoundedCornerShape(50)),
+            focusedBorder = Border(BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(50)),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
     ) {
@@ -910,14 +911,14 @@ private fun ActionButtonCard(
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.10f),
+            containerColor = themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)), shape = RoundedCornerShape(14.dp)),
-            focusedBorder = Border(BorderStroke(2.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(14.dp)),
+            border = Border(BorderStroke(1.5.dp, themePreset.cardBorderColor), shape = RoundedCornerShape(14.dp)),
+            focusedBorder = Border(BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(14.dp)),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
     ) {
@@ -947,13 +948,14 @@ private fun StepperSettingCard(
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.10f))
+            .background(themePreset.cardFillColor)
+            .border(1.5.dp, themePreset.cardBorderColor, RoundedCornerShape(14.dp))
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text(text = title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(text = title, color = themePreset.textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(text = valueText, color = themePreset.accentColor, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -974,13 +976,13 @@ private fun StepButton(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.14f),
+            containerColor = themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(border = BorderStroke(2.dp, themePreset.focusBorderColor), shape = CircleShape),
+            focusedBorder = Border(border = BorderStroke(4.dp, themePreset.textColor), shape = CircleShape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
     ) {
@@ -1005,17 +1007,17 @@ private fun ToggleSettingCard(
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (checked) themePreset.accentColor.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f),
+            containerColor = if (checked) themePreset.accentColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = if (checked) themePreset.onAccentColor else themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
-                border = BorderStroke(1.dp, if (checked) themePreset.accentColor.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.16f)),
+                border = BorderStroke(1.5.dp, if (checked) themePreset.accentColor else themePreset.cardBorderColor),
                 shape = RoundedCornerShape(14.dp),
             ),
-            focusedBorder = Border(border = BorderStroke(2.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(14.dp)),
+            focusedBorder = Border(border = BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(14.dp)),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
     ) {

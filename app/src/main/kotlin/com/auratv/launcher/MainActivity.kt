@@ -14,11 +14,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -59,7 +61,6 @@ import com.auratv.launcher.ui.components.AppActionDialog
 import com.auratv.launcher.ui.components.ColdStartTracker
 import com.auratv.launcher.ui.components.DashboardHeader
 import com.auratv.launcher.ui.components.GlassBox
-import com.auratv.launcher.ui.components.SideNavRail
 import com.auratv.launcher.ui.components.StartupAnimationOverlay
 import com.auratv.launcher.ui.connect.HaloConnectScreen
 import com.auratv.launcher.ui.connect.PairingApprovalDialog
@@ -85,12 +86,10 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val prefs = uiState.preferences
             val theme = uiState.activeTheme
-            val homeGridState = rememberLazyGridState()
+            val homeListState = rememberLazyListState()
             val appsGridState = rememberLazyGridState()
             val favGridState = rememberLazyGridState()
-            var isSidebarExpanded by remember { mutableStateOf(false) }
             val contentFocusRequester = remember { FocusRequester() }
-            val railFocusRequester = remember { FocusRequester() }
             var appsLastFocused by remember { mutableStateOf<String?>(null) }
             var favLastFocused by remember { mutableStateOf<String?>(null) }
             var focusRestoreTrigger by remember { mutableStateOf(0) }
@@ -247,133 +246,97 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        // Main content area with fixed left margin so overlay sidebar never shifts the grid
-                        val startPadding = if (prefs.hideSidebar) 20.dp else 86.dp
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(start = startPadding, end = 20.dp, top = 16.dp, bottom = 16.dp),
-                        ) {
-                            DashboardHeader(
-                                showWidgets = prefs.showWidgets,
-                                showClock = prefs.showClock,
-                                systemStatus = clockStatus,
-                                themePreset = theme,
-                                onToggleWidgets = { viewModel.selectTab(LauncherTab.WIDGETS) },
-                                onOpenSearch = viewModel::openSpotlight,
-                                onOpenControlCenter = viewModel::openControlCenter,
-                                onOpenWifiSettings = viewModel::openWifiSettings,
-                                onOpenSystemSettings = viewModel::openSystemSettings,
-                            )
+                        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            val screenScale = minOf(maxWidth / 960.dp, maxHeight / 540.dp).coerceAtLeast(0.5f)
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                DashboardHeader(
+                                    activeTab = uiState.activeTab,
+                                    showClock = prefs.showClock,
+                                    systemStatus = clockStatus,
+                                    themePreset = theme,
+                                    scale = screenScale,
+                                    onSelectTab = viewModel::selectTab,
+                                    onOpenSearch = viewModel::openSpotlight,
+                                    onOpenSystemSettings = viewModel::openSystemSettings,
+                                )
 
-                            val navPerf = prefs.navigationPerformanceMode
-                            Crossfade(
-                                targetState = uiState.activeTab,
-                                animationSpec = tween(durationMillis = navPerf.pageTransitionMs),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .focusRequester(contentFocusRequester),
-                                label = "launcher_tab",
-                            ) { tab ->
-                                when (tab) {
-                                    LauncherTab.HOME -> HomeScreen(
-                                        uiState = uiState,
-                                        gridState = homeGridState,
-                                        onLaunchApp = { viewModel.launchApp(it.packageName) },
-                                        onOpenAppMenu = viewModel::openAppMenu,
-                                        onAppFocused = viewModel::onAppFocused,
-                                        onMediaPlayPause = viewModel::mediaPlayPause,
-                                        onMediaNext = viewModel::mediaNext,
-                                        onMediaPrevious = viewModel::mediaPrevious,
-                                        onOpenMediaAccess = viewModel::openMediaAccessSettings,
-                                        onMoveLeftToSidebar = { runCatching { railFocusRequester.requestFocus() } },
-                                        focusRestoreTrigger = focusRestoreTrigger,
-                                    )
+                                val navPerf = prefs.navigationPerformanceMode
+                                Crossfade(
+                                    targetState = uiState.activeTab,
+                                    animationSpec = tween(durationMillis = navPerf.pageTransitionMs),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .focusRequester(contentFocusRequester),
+                                    label = "launcher_tab",
+                                ) { tab ->
+                                    when (tab) {
+                                        LauncherTab.HOME -> HomeScreen(
+                                            uiState = uiState,
+                                            scale = screenScale,
+                                            listState = homeListState,
+                                            onLaunchApp = { viewModel.launchApp(it.packageName) },
+                                            onLaunchProgram = viewModel::launchProgram,
+                                            onOpenAppMenu = viewModel::openAppMenu,
+                                            onAppFocused = viewModel::onAppFocused,
+                                            onMediaPlayPause = viewModel::mediaPlayPause,
+                                            onMediaNext = viewModel::mediaNext,
+                                            onMediaPrevious = viewModel::mediaPrevious,
+                                            onOpenMediaAccess = viewModel::openMediaAccessSettings,
+                                            onOpenWidgets = { viewModel.selectTab(LauncherTab.WIDGETS) },
+                                            onOpenHaloConnect = { viewModel.selectTab(LauncherTab.CONNECT) },
+                                            onOpenControlCenter = viewModel::openControlCenter,
+                                            focusRestoreTrigger = focusRestoreTrigger,
+                                        )
 
-                                    LauncherTab.APPS -> AppDrawerScreen(
-                                        uiState = uiState,
-                                        favoritesOnly = false,
-                                        gridState = appsGridState,
-                                        lastFocusedPackage = appsLastFocused,
-                                        onAppFocused = { appsLastFocused = it },
-                                        onLaunchApp = { viewModel.launchApp(it.packageName) },
-                                        onOpenAppMenu = viewModel::openAppMenu,
-                                        onMoveLeftToSidebar = { runCatching { railFocusRequester.requestFocus() } },
-                                        focusRestoreTrigger = focusRestoreTrigger,
-                                    )
+                                        LauncherTab.APPS -> AppDrawerScreen(
+                                            uiState = uiState,
+                                            favoritesOnly = false,
+                                            gridState = appsGridState,
+                                            lastFocusedPackage = appsLastFocused,
+                                            onAppFocused = { appsLastFocused = it },
+                                            onLaunchApp = { viewModel.launchApp(it.packageName) },
+                                            onOpenAppMenu = viewModel::openAppMenu,
+                                            focusRestoreTrigger = focusRestoreTrigger,
+                                        )
 
-                                    LauncherTab.FAVORITES -> AppDrawerScreen(
-                                        uiState = uiState,
-                                        favoritesOnly = true,
-                                        gridState = favGridState,
-                                        lastFocusedPackage = favLastFocused,
-                                        onAppFocused = { favLastFocused = it },
-                                        onLaunchApp = { viewModel.launchApp(it.packageName) },
-                                        onOpenAppMenu = viewModel::openAppMenu,
-                                        onMoveLeftToSidebar = { runCatching { railFocusRequester.requestFocus() } },
-                                        focusRestoreTrigger = focusRestoreTrigger,
-                                    )
+                                        LauncherTab.FAVORITES -> AppDrawerScreen(
+                                            uiState = uiState,
+                                            favoritesOnly = true,
+                                            gridState = favGridState,
+                                            lastFocusedPackage = favLastFocused,
+                                            onAppFocused = { favLastFocused = it },
+                                            onLaunchApp = { viewModel.launchApp(it.packageName) },
+                                            onOpenAppMenu = viewModel::openAppMenu,
+                                            focusRestoreTrigger = focusRestoreTrigger,
+                                        )
 
-                                    LauncherTab.WIDGETS -> WidgetManagerScreen(
-                                        uiState = uiState,
-                                        onToggleDashboardWidgets = viewModel::toggleWidgets,
-                                        onToggleWidgetEnabled = viewModel::toggleWidgetEnabled,
-                                        onCycleWidgetSize = viewModel::cycleWidgetSize,
-                                        onMoveWidget = viewModel::moveWidget,
-                                        onSearchCity = viewModel::searchWeatherCity,
-                                        onSelectCity = viewModel::selectWeatherCity,
-                                        onRefreshWeather = viewModel::refreshWeather,
-                                    )
+                                        LauncherTab.WIDGETS -> WidgetManagerScreen(
+                                            uiState = uiState,
+                                            onToggleDashboardWidgets = viewModel::toggleWidgets,
+                                            onToggleWidgetEnabled = viewModel::toggleWidgetEnabled,
+                                            onCycleWidgetSize = viewModel::cycleWidgetSize,
+                                            onMoveWidget = viewModel::moveWidget,
+                                            onSearchCity = viewModel::searchWeatherCity,
+                                            onSelectCity = viewModel::selectWeatherCity,
+                                            onRefreshWeather = viewModel::refreshWeather,
+                                        )
 
-                                    LauncherTab.CONNECT -> HaloConnectScreen(
-                                        connectState = haloConnectState,
-                                        themePreset = theme,
-                                        onToggleEnabled = viewModel::toggleHaloConnect,
-                                        onRegenerateQr = viewModel::regenerateConnectQr,
-                                        onRevokeDevice = viewModel::revokeConnectedDevice,
-                                        onForgetAll = viewModel::forgetAllConnectDevices,
-                                    )
+                                        LauncherTab.CONNECT -> HaloConnectScreen(
+                                            connectState = haloConnectState,
+                                            themePreset = theme,
+                                            onToggleEnabled = viewModel::toggleHaloConnect,
+                                            onRegenerateQr = viewModel::regenerateConnectQr,
+                                            onRevokeDevice = viewModel::revokeConnectedDevice,
+                                            onForgetAll = viewModel::forgetAllConnectDevices,
+                                        )
 
-                                    LauncherTab.CUSTOMIZE -> CustomizeScreen(
-                                        uiState = uiState,
-                                        viewModel = viewModel,
-                                    )
+                                        LauncherTab.CUSTOMIZE -> CustomizeScreen(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                        )
+                                    }
                                 }
                             }
-                        }
-
-                        // Subtle dimming overlay over main content when expanded sidebar is active
-                        if (isSidebarExpanded) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .zIndex(10f)
-                                    .background(Color.Black.copy(alpha = 0.48f))
-                            )
-                        }
-
-                        // Floating overlay sidebar rendered above all other elements
-                        if (!prefs.hideSidebar) {
-                            SideNavRail(
-                                activeTab = uiState.activeTab,
-                                themePreset = theme,
-                                preferences = prefs,
-                                isBrightWallpaper = uiState.isBrightWallpaper,
-                                onSelectTab = viewModel::selectTab,
-                                onOpenSystemSettings = viewModel::openSystemSettings,
-                                onExpandedChanged = { isSidebarExpanded = it },
-                                onMoveRightToContent = {
-                                    when (uiState.activeTab) {
-                                        LauncherTab.HOME, LauncherTab.APPS, LauncherTab.FAVORITES -> focusRestoreTrigger++
-                                        else -> runCatching { contentFocusRequester.requestFocus() }
-                                    }
-                                },
-                                railFocusRequester = railFocusRequester,
-                                modifier = Modifier
-                                    .align(Alignment.CenterStart)
-                                    .zIndex(20f)
-                                    .padding(top = 16.dp, bottom = 16.dp),
-                            )
                         }
 
                         uiState.selectedAppForMenu?.let { app ->

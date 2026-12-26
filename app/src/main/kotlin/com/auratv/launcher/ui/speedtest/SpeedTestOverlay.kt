@@ -305,7 +305,7 @@ private fun SpeedBtn(
     ) {
         Text(
             text = label,
-            color = if (isFocused) Color(0xFF06101A) else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
         )

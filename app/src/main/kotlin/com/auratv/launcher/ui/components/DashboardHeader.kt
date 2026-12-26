@@ -3,257 +3,207 @@ package com.auratv.launcher.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.SettingsEthernet
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.tv.material3.Border
-import androidx.tv.material3.ClickableSurfaceDefaults
-import androidx.tv.material3.ExperimentalTvMaterial3Api
-import androidx.tv.material3.Icon
-import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
-import com.auratv.launcher.data.NetworkType
 import com.auratv.launcher.data.SystemStatus
 import com.auratv.launcher.data.ThemePreset
+import com.auratv.launcher.ui.LauncherTab
 
-@OptIn(ExperimentalTvMaterial3Api::class)
+/**
+ * Top bar matching the 960x540 mockup:
+ * y=24, height=39, side margins=42.
+ * Left: 33dp profile circle, Search, Home (selected pill), Apps, Library spaced 27dp.
+ * Right: Settings, then time ending at x=918.
+ */
 @Composable
 fun DashboardHeader(
-    showWidgets: Boolean,
+    activeTab: LauncherTab,
     showClock: Boolean = true,
     systemStatus: SystemStatus,
     themePreset: ThemePreset,
-    onToggleWidgets: () -> Unit,
+    scale: Float = 1f,
+    onSelectTab: (LauncherTab) -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenControlCenter: () -> Unit,
-    onOpenWifiSettings: () -> Unit,
     onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val s = scale
+    val sideMargin = (42f * s).dp
+    val barHeight = (39f * s).dp
+    val itemGap = (27f * s).dp
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(start = sideMargin, end = sideMargin, top = (24f * s).dp)
+            .height(barHeight)
+            .focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Left: Widgets toggle, Settings, Network, Language/Brand pill
+        // Left navigation cluster
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
         ) {
-            HeaderPillButton(
+            ProfileCircleButton(
+                size = (33f * s).dp,
+                selected = activeTab == LauncherTab.CUSTOMIZE,
+                themePreset = themePreset,
+                onClick = { onSelectTab(LauncherTab.CUSTOMIZE) },
+            )
+
+            TopNavPill(
                 label = "Search",
-                icon = Icons.Rounded.Search,
                 selected = false,
                 themePreset = themePreset,
+                scale = s,
                 onClick = onOpenSearch,
             )
 
-            HeaderPillButton(
-                label = "Widgets",
-                icon = Icons.Rounded.Widgets,
-                selected = showWidgets,
+            TopNavPill(
+                label = "Home",
+                selected = activeTab == LauncherTab.HOME,
                 themePreset = themePreset,
-                onClick = onToggleWidgets,
+                scale = s,
+                onClick = { onSelectTab(LauncherTab.HOME) },
             )
 
-            HeaderIconButton(
-                icon = Icons.Rounded.Tune,
-                contentDescription = "Halo Control Center",
+            TopNavPill(
+                label = "Apps",
+                selected = activeTab == LauncherTab.APPS,
                 themePreset = themePreset,
-                onClick = onOpenControlCenter,
+                scale = s,
+                onClick = { onSelectTab(LauncherTab.APPS) },
             )
 
-            HeaderIconButton(
-                icon = Icons.Rounded.Settings,
-                contentDescription = "System Settings",
+            TopNavPill(
+                label = "Library",
+                selected = activeTab == LauncherTab.FAVORITES,
                 themePreset = themePreset,
+                scale = s,
+                onClick = { onSelectTab(LauncherTab.FAVORITES) },
+            )
+        }
+
+        // Right cluster: Settings, then time (ending at x=918)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(itemGap),
+        ) {
+            TopNavPill(
+                label = "Settings",
+                selected = false,
+                themePreset = themePreset,
+                scale = s,
                 onClick = onOpenSystemSettings,
             )
 
-            val netIcon = when (systemStatus.networkType) {
-                NetworkType.WIFI -> Icons.Rounded.Wifi
-                NetworkType.ETHERNET -> Icons.Rounded.SettingsEthernet
-                NetworkType.CELLULAR -> Icons.Rounded.Wifi
-                NetworkType.NONE -> Icons.Rounded.WifiOff
-            }
-            HeaderIconButton(
-                icon = netIcon,
-                contentDescription = systemStatus.networkLabel,
-                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFDC2626) else themePreset.textColor,
-                themePreset = themePreset,
-                onClick = onOpenWifiSettings,
-            )
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(themePreset.cardFillColor)
-                    .border(1.5.dp, themePreset.cardBorderColor, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            ) {
-                MinimalDeckLockup(
-                    symbolSize = 18.dp,
-                    fontSize = 12.sp,
-                    lightEdition = themePreset.isLight,
-                )
-            }
-        }
-
-        // Right: Bluetooth, Wi-Fi indicator, Clock + Day/Date
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (systemStatus.bluetoothEnabled) {
-                Icon(
-                    imageVector = Icons.Rounded.Bluetooth,
-                    contentDescription = "Bluetooth",
-                    tint = themePreset.textColor.copy(alpha = 0.85f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-
-            Icon(
-                imageVector = if (systemStatus.networkType == NetworkType.NONE) Icons.Rounded.WifiOff else Icons.Rounded.Wifi,
-                contentDescription = systemStatus.networkLabel,
-                tint = if (systemStatus.networkType == NetworkType.NONE) Color(0xFFDC2626) else themePreset.textColor.copy(alpha = 0.9f),
-                modifier = Modifier.size(18.dp),
-            )
-
             if (showClock) {
-                Spacer(modifier = Modifier.width(2.dp))
-
+                val timeOnly = systemStatus.timeText
+                    .replace(" AM", "", ignoreCase = true)
+                    .replace(" PM", "", ignoreCase = true)
+                    .ifBlank { "--:--" }
                 Text(
-                    text = systemStatus.timeText.ifBlank { "--:--" },
+                    text = timeOnly,
                     color = themePreset.textColor,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (16f * s).sp,
+                    fontWeight = FontWeight.Medium,
                 )
-
-                Column(horizontalAlignment = Alignment.Start) {
-                    Text(
-                        text = systemStatus.dayOfWeek,
-                        color = themePreset.textColor.copy(alpha = 0.90f),
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        lineHeight = 13.sp,
-                    )
-                    Text(
-                        text = systemStatus.dateText,
-                        color = themePreset.textColor.copy(alpha = 0.70f),
-                        fontSize = 11.sp,
-                        lineHeight = 13.sp,
-                    )
-                }
             }
         }
     }
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun HeaderPillButton(
-    label: String,
-    icon: ImageVector,
+private fun ProfileCircleButton(
+    size: Dp,
     selected: Boolean,
     themePreset: ThemePreset,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(12.dp)),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) themePreset.accentColor else themePreset.cardFillColor,
-            focusedContainerColor = themePreset.accentColor,
-            contentColor = if (selected) themePreset.onAccentColor else themePreset.textColor,
-            focusedContentColor = themePreset.onAccentColor,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.5.dp, themePreset.cardBorderColor),
-                shape = RoundedCornerShape(12.dp),
-            ),
-            focusedBorder = Border(
-                border = BorderStroke(4.dp, themePreset.textColor),
-                shape = RoundedCornerShape(12.dp),
-            ),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(15.dp))
-            Text(text = label, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        }
+    var isFocused by remember { mutableStateOf(false) }
+    val fillColor = if (isFocused || selected) themePreset.accentColor else themePreset.textColor
+    val borderMod = if (isFocused) {
+        Modifier.border(3.dp, themePreset.textColor, CircleShape)
+    } else {
+        Modifier
     }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(fillColor)
+            .then(borderMod)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick),
+    )
 }
 
-@OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun HeaderIconButton(
-    icon: ImageVector,
-    contentDescription: String,
+private fun TopNavPill(
+    label: String,
+    selected: Boolean,
     themePreset: ThemePreset,
-    tint: Color = themePreset.textColor,
+    scale: Float,
     onClick: () -> Unit,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
-        colors = ClickableSurfaceDefaults.colors(
-            containerColor = themePreset.cardFillColor,
-            focusedContainerColor = themePreset.accentColor,
-            contentColor = tint,
-            focusedContentColor = themePreset.onAccentColor,
-        ),
-        border = ClickableSurfaceDefaults.border(
-            border = Border(
-                border = BorderStroke(1.5.dp, themePreset.cardBorderColor),
-                shape = CircleShape,
+    var isFocused by remember { mutableStateOf(false) }
+    val isPillFilled = selected || isFocused
+    val bgColor = if (isPillFilled) themePreset.accentColor else Color.Transparent
+    val textColor = if (isPillFilled) themePreset.onAccentColor else themePreset.textColor
+    val pillShape = RoundedCornerShape(50)
+    val borderMod = if (isFocused) {
+        Modifier.border(BorderStroke(3.dp, themePreset.textColor), pillShape)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .clip(pillShape)
+            .background(bgColor)
+            .then(borderMod)
+            .onFocusChanged { isFocused = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(
+                horizontal = if (isPillFilled) (20f * scale).dp else (8f * scale).dp,
+                vertical = (7f * scale).dp,
             ),
-            focusedBorder = Border(
-                border = BorderStroke(4.dp, themePreset.textColor),
-                shape = CircleShape,
-            ),
-        ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier = Modifier.size(32.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(imageVector = icon, contentDescription = contentDescription, modifier = Modifier.size(16.dp))
-        }
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = (15f * scale).sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        )
     }
 }

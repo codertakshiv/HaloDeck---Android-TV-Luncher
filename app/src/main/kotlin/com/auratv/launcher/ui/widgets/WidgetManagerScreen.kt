@@ -281,14 +281,14 @@ private fun WidgetPillButton(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (highlighted) themePreset.accentColor.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.10f),
+            containerColor = if (highlighted) themePreset.accentColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = if (highlighted) themePreset.onAccentColor else themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)), shape = RoundedCornerShape(10.dp)),
-            focusedBorder = Border(BorderStroke(2.dp, themePreset.focusBorderColor), shape = RoundedCornerShape(10.dp)),
+            border = Border(BorderStroke(1.5.dp, themePreset.cardBorderColor), shape = RoundedCornerShape(10.dp)),
+            focusedBorder = Border(BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(10.dp)),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
     ) {
@@ -316,13 +316,13 @@ private fun WidgetIconBtn(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = CircleShape),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.10f),
+            containerColor = themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = Color.White,
-            focusedContentColor = Color(0xFF06101A),
+            contentColor = themePreset.textColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            focusedBorder = Border(BorderStroke(2.dp, themePreset.focusBorderColor), shape = CircleShape),
+            focusedBorder = Border(BorderStroke(4.dp, themePreset.textColor), shape = CircleShape),
         ),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
     ) {
