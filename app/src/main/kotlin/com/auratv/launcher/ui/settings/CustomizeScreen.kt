@@ -133,7 +133,7 @@ fun CustomizeScreen(
         item {
             Text(
                 text = "Appearance & Performance",
-                color = Color.White,
+                color = activeTheme.textColor,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -781,23 +781,31 @@ private fun SimpleChip(
         onClick = onClick,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (selected) themePreset.accentColor else themePreset.cardFillColor,
+            containerColor = if (selected) themePreset.selectedFillColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = if (selected) themePreset.onAccentColor else themePreset.textColor,
+            contentColor = themePreset.textColor,
             focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
-            border = Border(BorderStroke(1.5.dp, if (selected) themePreset.accentColor else themePreset.cardBorderColor), shape = RoundedCornerShape(50)),
-            focusedBorder = Border(BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(50)),
+            border = Border(BorderStroke(if (selected) 2.dp else 1.5.dp, if (selected) themePreset.textColor else themePreset.cardBorderColor), shape = RoundedCornerShape(50)),
+            focusedBorder = Border(BorderStroke(2.dp, themePreset.accentColor), shape = RoundedCornerShape(50)),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (selected) {
+                Icon(Icons.Rounded.Check, null, modifier = Modifier.size(14.dp))
+            }
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
     }
 }
 
@@ -805,9 +813,9 @@ private fun SimpleChip(
 private fun SectionLabel(text: String) {
     Text(
         text = text,
-        color = com.auratv.launcher.ui.theme.LocalHaloTheme.current.textColor.copy(alpha = 0.92f),
-        fontSize = 15.sp,
-        fontWeight = FontWeight.SemiBold,
+        color = com.auratv.launcher.ui.theme.LocalHaloTheme.current.textColor,
+        fontSize = 20.sp,
+        fontWeight = FontWeight.Bold,
     )
 }
 
@@ -1007,24 +1015,33 @@ private fun ToggleSettingCard(
         modifier = modifier,
         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = if (checked) themePreset.accentColor else themePreset.cardFillColor,
+            containerColor = if (checked) themePreset.selectedFillColor else themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
-            contentColor = if (checked) themePreset.onAccentColor else themePreset.textColor,
+            contentColor = themePreset.textColor,
             focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(
-                border = BorderStroke(1.5.dp, if (checked) themePreset.accentColor else themePreset.cardBorderColor),
-                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(if (checked) 2.dp else 1.5.dp, if (checked) themePreset.textColor else themePreset.cardBorderColor),
+                shape = RoundedCornerShape(16.dp),
             ),
-            focusedBorder = Border(border = BorderStroke(4.dp, themePreset.textColor), shape = RoundedCornerShape(14.dp)),
+            focusedBorder = Border(border = BorderStroke(2.dp, themePreset.accentColor), shape = RoundedCornerShape(16.dp)),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(text = subtitle, fontSize = 11.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = subtitle, fontSize = 14.sp)
+            }
+            if (checked) {
+                Icon(Icons.Rounded.Check, "Selected", modifier = Modifier.size(18.dp))
+            }
         }
     }
 }

@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
 import com.auratv.launcher.data.AppInfo
@@ -100,7 +104,7 @@ fun AppDrawerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp),
+            .padding(horizontal = 48.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -110,44 +114,56 @@ fun AppDrawerScreen(
             Text(
                 text = if (favoritesOnly) "Favorites (${filteredApps.size})" else "${selectedFilter.label} (${filteredApps.size})",
                 color = uiState.activeTheme.textColor,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 20.sp,
+                fontWeight = FontWeight.Bold,
             )
 
             if (!favoritesOnly) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppFilter.entries.forEach { filter ->
                     val isSelected = selectedFilter == filter
                     Surface(
                         onClick = { selectedFilter = filter },
                         shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
                         colors = ClickableSurfaceDefaults.colors(
-                            containerColor = if (isSelected) uiState.activeTheme.accentColor else uiState.activeTheme.cardFillColor,
+                            containerColor = if (isSelected) uiState.activeTheme.selectedFillColor else uiState.activeTheme.cardFillColor,
                             focusedContainerColor = uiState.activeTheme.accentColor,
-                            contentColor = if (isSelected) uiState.activeTheme.onAccentColor else uiState.activeTheme.textColor,
+                            contentColor = uiState.activeTheme.textColor,
                             focusedContentColor = uiState.activeTheme.onAccentColor,
                         ),
                         border = ClickableSurfaceDefaults.border(
                             border = Border(
                                 border = BorderStroke(
-                                    1.5.dp,
-                                    if (isSelected) uiState.activeTheme.accentColor else uiState.activeTheme.cardBorderColor,
+                                    if (isSelected) 2.dp else 1.5.dp,
+                                    if (isSelected) uiState.activeTheme.textColor else uiState.activeTheme.cardBorderColor,
                                 ),
                                 shape = RoundedCornerShape(50),
                             ),
                             focusedBorder = Border(
-                                border = BorderStroke(4.dp, uiState.activeTheme.textColor),
+                                border = BorderStroke(2.dp, uiState.activeTheme.accentColor),
                                 shape = RoundedCornerShape(50),
                             ),
                         ),
-                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.04f),
+                        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
                     ) {
-                        Text(
-                            text = filter.label,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isSelected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                            Text(
+                                text = filter.label,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
             }
@@ -171,9 +187,9 @@ fun AppDrawerScreen(
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = gridState,
-                contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
-                verticalArrangement = Arrangement.spacedBy(prefs.gridSpacingDp.dp),
+                contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 itemsIndexed(filteredApps, key = { _, it -> "drawer_${it.packageName}" }) { index, app ->
                     val cardModifier = (focusRequesters[app.packageName]?.let { Modifier.focusRequester(it) } ?: Modifier)

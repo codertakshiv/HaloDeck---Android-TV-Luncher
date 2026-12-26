@@ -67,38 +67,39 @@ fun PairingApprovalDialog(
             },
         contentAlignment = Alignment.Center,
     ) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(themePreset.panelRadiusDp.dp)
         Column(
             modifier = Modifier
                 .width(460.dp)
                 .clip(shape)
-                .background(Color(0xF208111D))
-                .border(1.dp, Color.White.copy(alpha = 0.25f), shape)
+                .background(themePreset.surfaceRaisedColor)
+                .border(1.5.dp, themePreset.cardBorderColor, shape)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Halo Remote Pairing Request", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+            Text("Halo Remote Pairing Request", color = themePreset.textColor, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 text = "\"${request.deviceName}\" (${request.clientIp}) wants to connect to HaloDeck.",
-                color = Color.White.copy(alpha = 0.85f),
+                color = themePreset.textMutedColor,
                 fontSize = 14.sp,
             )
             Spacer(modifier = Modifier.height(6.dp))
 
             ApprovalBtn(
                 label = "Allow & Remember This Device",
-                accent = themePreset.accentColor,
-                modifier = Modifier.focusRequester(allowFocus),
+                themePreset = themePreset,
                 onClick = onAllowRemember,
             )
             ApprovalBtn(
                 label = "Allow Once",
-                accent = themePreset.accentColor,
+                themePreset = themePreset,
                 onClick = onAllowOnce,
             )
             ApprovalBtn(
                 label = "Deny",
-                accent = Color(0xFFF87171),
+                themePreset = themePreset,
+                isDestructive = true,
+                modifier = Modifier.focusRequester(allowFocus),
                 onClick = onDeny,
             )
         }
@@ -108,18 +109,30 @@ fun PairingApprovalDialog(
 @Composable
 private fun ApprovalBtn(
     label: String,
-    accent: Color,
+    themePreset: ThemePreset,
+    isDestructive: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
+    val bg = when {
+        isFocused && isDestructive -> Color(0xFFDC2626)
+        isFocused -> themePreset.accentColor
+        else -> themePreset.cardFillColor
+    }
+    val fg = when {
+        isFocused && isDestructive -> Color.White
+        isFocused -> themePreset.onAccentColor
+        isDestructive -> Color(0xFFEF4444)
+        else -> themePreset.textColor
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.12f))
-            .border(1.dp, if (isFocused) Color.White else Color.White.copy(alpha = 0.18f), shape)
+            .background(bg)
+            .border(1.5.dp, if (isFocused) Color.Transparent else themePreset.cardBorderColor, shape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .onKeyEvent { event ->
@@ -138,8 +151,8 @@ private fun ApprovalBtn(
     ) {
         Text(
             text = label,
-            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
-            fontSize = 14.sp,
+            color = fg,
+            fontSize = 15.sp,
             fontWeight = FontWeight.SemiBold,
         )
     }

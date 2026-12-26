@@ -184,6 +184,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     // Halo Connect & Halo Remote
     private var connectServer: HaloConnectServer? = null
     private var connectPort: Int = 8765
+    private var connectQrTimerJob: Job? = null
     val haloConnectState = MutableStateFlow(HaloConnectUiState())
     val pendingPairingRequest = MutableStateFlow<PairingRequest?>(null)
     private val _remoteKeyEvents = MutableSharedFlow<Int>(
@@ -1006,6 +1007,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 override fun onPairingRequested(request: PairingRequest) {
                     pendingPairingRequest.value = request
                 }
+                override fun onPairingTokenConsumed() {
+                    viewModelScope.launch { regenerateConnectQr() }
+                }
                 override fun currentTvName(): String = "${Build.MANUFACTURER} ${Build.MODEL}"
                 override fun currentStateJson(includeApps: Boolean): JSONObject = buildRemoteStateJson(includeApps)
                 override fun currentAppsVersion(): Int {
@@ -1020,7 +1024,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             var started = false
             for (p in 8765..8775) {
                 val server = HaloConnectServer(getApplication(), p, connectAuthManager, listener)
-                val ok = runCatching { server.start(5000, false); true }.getOrDefault(false)
+                val ok = runCatching { server.start(60_000, false); true }.getOrDefault(false)
                 if (ok) {
                     connectServer = server
                     connectPort = p
@@ -1039,11 +1043,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 port = connectPort,
                 devices = connectAuthManager.listDevices(),
             )
-            if (started) FeatureDiagnostics.markActive("HaloConnect")
+            if (started) {
+                FeatureDiagnostics.markActive("HaloConnect")
+                connectQrTimerJob?.cancel()
+                connectQrTimerJob = viewModelScope.launch {
+                    while (true) {
+                        delay(60_000L)
+                        connectAuthManager.expireStalePendingRequests()
+                        pendingPairingRequest.value = connectAuthManager.getFirstPendingRequest()
+                    }
+                }
+                viewModelScope.launch {
+                    while (connectServer != null) {
+                        delay(5 * 60_000L)
+                        if (connectServer != null) regenerateConnectQr()
+                    }
+                }
+            }
         }
     }
 
     private fun stopHaloConnectServer() {
+        connectQrTimerJob?.cancel()
+        connectQrTimerJob = null
         connectServer?.closeAllSockets()
         runCatching { connectServer?.stop() }
         connectServer = null

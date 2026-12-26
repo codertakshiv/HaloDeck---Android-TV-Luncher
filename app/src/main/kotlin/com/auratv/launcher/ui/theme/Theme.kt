@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Typography
@@ -87,7 +88,8 @@ fun AuraTVTheme(
 
     CompositionLocalProvider(
         LocalHaloTheme provides themePreset,
-        LocalTextStyle provides TextStyle(fontFamily = fontFamily, color = themePreset.textColor),
+        LocalContentColor provides themePreset.textColor,
+        LocalTextStyle provides TextStyle(fontFamily = fontFamily),
     ) {
         MaterialTheme(
             colorScheme = tvColorScheme,

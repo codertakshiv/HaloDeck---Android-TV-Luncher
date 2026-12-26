@@ -12,6 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 data class AuthorizedDevice(
     val deviceId: String,
+    val clientId: String = "",
     val friendlyName: String,
     val sessionToken: String,
     val remembered: Boolean,
@@ -21,6 +22,7 @@ data class AuthorizedDevice(
 
 data class PairingRequest(
     val requestId: String,
+    val clientId: String = "",
     val deviceName: String,
     val clientIp: String,
     val requestedAtMs: Long,
@@ -85,8 +87,10 @@ class HaloConnectAuthManager(context: Context) {
         token: String,
         deviceName: String,
         clientIp: String,
+        clientId: String = "",
         nowMs: Long = System.currentTimeMillis(),
     ): PairingRequest? {
+        expireStalePendingRequests(nowMs)
         if (isRateLimited(clientIp, nowMs)) return null
         val expected = activePairingToken
         if (expected.isNullOrBlank() || token != expected || nowMs > pairingTokenExpiresAtMs) {
@@ -98,9 +102,10 @@ class HaloConnectAuthManager(context: Context) {
         pairingTokenExpiresAtMs = 0L
 
         val reqId = randomToken(12)
-        val safeName = deviceName.trim().take(40).ifBlank { "Smartphone ($clientIp)" }
+        val safeName = deviceName.trim().take(40).ifBlank { "Smartphone" }
         val req = PairingRequest(
             requestId = reqId,
+            clientId = clientId.trim().take(64),
             deviceName = safeName,
             clientIp = clientIp,
             requestedAtMs = nowMs,
@@ -110,16 +115,38 @@ class HaloConnectAuthManager(context: Context) {
         return req
     }
 
-    fun getFirstPendingRequest(): PairingRequest? = pendingRequests.values.firstOrNull()
+    fun expireStalePendingRequests(nowMs: Long = System.currentTimeMillis()) {
+        val expiredIds = pendingRequests.values
+            .filter { nowMs - it.requestedAtMs > 60_000L }
+            .map { it.requestId }
+        expiredIds.forEach { id ->
+            pendingRequests.remove(id)
+            pollResults[id] = PairingPollResult(PairingPollState.EXPIRED)
+        }
+    }
+
+    fun getFirstPendingRequest(): PairingRequest? {
+        expireStalePendingRequests()
+        return pendingRequests.values.firstOrNull()
+    }
 
     fun approveRequest(requestId: String, rememberDevice: Boolean): AuthorizedDevice? {
+        expireStalePendingRequests()
         val req = pendingRequests.remove(requestId) ?: return null
         val deviceId = "dev_${randomToken(8)}"
         val sessionToken = randomToken(32)
         val nowLabel = LocalDateTime.now().format(DateTimeFormatter.ofPattern("h:mm a, d MMM", Locale.getDefault()))
 
+        if (req.clientId.isNotBlank()) {
+            authorizedDevices.values
+                .filter { it.clientId == req.clientId }
+                .map { it.deviceId }
+                .forEach { authorizedDevices.remove(it) }
+        }
+
         val device = AuthorizedDevice(
             deviceId = deviceId,
+            clientId = req.clientId,
             friendlyName = req.deviceName,
             sessionToken = sessionToken,
             remembered = rememberDevice,
@@ -143,6 +170,7 @@ class HaloConnectAuthManager(context: Context) {
     }
 
     fun pollRequest(requestId: String): PairingPollResult {
+        expireStalePendingRequests()
         return pollResults[requestId] ?: PairingPollResult(PairingPollState.EXPIRED)
     }
 
@@ -184,6 +212,7 @@ class HaloConnectAuthManager(context: Context) {
             arr.put(
                 JSONObject().apply {
                     put("deviceId", d.deviceId)
+                    put("clientId", d.clientId)
                     put("friendlyName", d.friendlyName)
                     put("sessionToken", d.sessionToken)
                     put("lastSeenLabel", d.lastSeenLabel)
@@ -201,6 +230,7 @@ class HaloConnectAuthManager(context: Context) {
                 val obj = arr.getJSONObject(i)
                 val d = AuthorizedDevice(
                     deviceId = obj.getString("deviceId"),
+                    clientId = obj.optString("clientId", ""),
                     friendlyName = obj.getString("friendlyName"),
                     sessionToken = obj.getString("sessionToken"),
                     remembered = true,

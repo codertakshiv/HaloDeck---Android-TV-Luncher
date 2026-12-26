@@ -2,6 +2,7 @@ package com.auratv.launcher.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,15 +90,16 @@ fun AppActionDialog(
         Column(
             modifier = Modifier
                 .width(420.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color(0xFF0F172A).copy(alpha = 0.96f))
+                .clip(RoundedCornerShape(themePreset.panelRadiusDp.dp))
+                .background(themePreset.surfaceRaisedColor)
+                .border(1.5.dp, themePreset.cardBorderColor, RoundedCornerShape(themePreset.panelRadiusDp.dp))
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
                 text = app.label,
-                color = Color.White,
-                fontSize = 22.sp,
+                color = themePreset.textColor,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
@@ -194,26 +196,30 @@ private fun DialogActionItem(
     icon: ImageVector,
     themePreset: ThemePreset,
     modifier: Modifier = Modifier,
-    tint: Color = Color.White,
+    tint: Color = themePreset.textColor,
     onClick: () -> Unit,
 ) {
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(14.dp)),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(16.dp)),
         colors = ClickableSurfaceDefaults.colors(
-            containerColor = Color.White.copy(alpha = 0.08f),
+            containerColor = themePreset.cardFillColor,
             focusedContainerColor = themePreset.accentColor,
             contentColor = tint,
-            focusedContentColor = com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor,
+            focusedContentColor = themePreset.onAccentColor,
         ),
         border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.5.dp, themePreset.cardBorderColor),
+                shape = RoundedCornerShape(16.dp),
+            ),
             focusedBorder = Border(
-                border = BorderStroke(2.dp, Color.White),
-                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(2.dp, themePreset.accentColor),
+                shape = RoundedCornerShape(16.dp),
             ),
         ),
-        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.03f),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
     ) {
         Row(
             modifier = Modifier

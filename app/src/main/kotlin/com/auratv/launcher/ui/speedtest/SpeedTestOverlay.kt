@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.auratv.launcher.ui.theme.LocalHaloTheme
 import com.auratv.launcher.data.SpeedTestPhase
 import com.auratv.launcher.data.SpeedTestProgress
 import com.auratv.launcher.data.SpeedTestRecord
@@ -90,8 +91,8 @@ fun SpeedTestOverlay(
             modifier = Modifier
                 .width(740.dp)
                 .clip(shape)
-                .background(Color(0xEB08111D))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+                .background(themePreset.surfaceRaisedColor)
+                .border(1.dp, themePreset.cardBorderColor, shape)
                 .padding(24.dp),
         ) {
             Row(
@@ -100,10 +101,10 @@ fun SpeedTestOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Internet Speed Test", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Internet Speed Test", color = themePreset.textColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         text = "Uses Cloudflare speed endpoints • Consumes internet data (${if (lightweightMode) "~7 MB" else "~28 MB"})",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = themePreset.textMutedColor,
                         fontSize = 12.sp,
                     )
                 }
@@ -130,7 +131,7 @@ fun SpeedTestOverlay(
                     val sweep = (progress.liveSpeedMbps / 150.0).toFloat().coerceIn(0.05f, 1f) * 240f
                     Canvas(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                         drawArc(
-                            color = Color.White.copy(alpha = 0.14f),
+                            color = themePreset.cardBorderColor,
                             startAngle = 150f,
                             sweepAngle = 240f,
                             useCenter = false,
@@ -147,7 +148,7 @@ fun SpeedTestOverlay(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = String.format(Locale.US, "%.1f", progress.liveSpeedMbps),
-                            color = Color.White,
+                            color = themePreset.textColor,
                             fontSize = 34.sp,
                             fontWeight = FontWeight.Bold,
                         )
@@ -163,7 +164,7 @@ fun SpeedTestOverlay(
                                 SpeedTestPhase.CANCELLED -> "Cancelled"
                                 SpeedTestPhase.ERROR -> "Error"
                             },
-                            color = Color.White.copy(alpha = 0.75f),
+                            color = themePreset.textMutedColor,
                             fontSize = 12.sp,
                         )
                     }
@@ -221,7 +222,7 @@ fun SpeedTestOverlay(
 
             if (history.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
-                Text("Recent Tests", color = Color.White.copy(alpha = 0.80f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Recent Tests", color = themePreset.textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyColumn(
                     modifier = Modifier.height(92.dp),
@@ -238,7 +239,7 @@ fun SpeedTestOverlay(
                         ) {
                             Text(
                                 text = "${rec.timestamp} (${rec.connectionType})",
-                                color = Color.White.copy(alpha = 0.75f),
+                                color = themePreset.textMutedColor,
                                 fontSize = 12.sp,
                             )
                             Text(
@@ -263,14 +264,15 @@ fun SpeedTestOverlay(
 
 @Composable
 private fun MetricBox(label: String, value: String, modifier: Modifier = Modifier) {
+    val themePreset = LocalHaloTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(themePreset.cardFillColor)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(text = label, color = Color.White.copy(alpha = 0.60f), fontSize = 11.sp)
-        Text(text = value, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(text = value, color = themePreset.textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -282,11 +284,12 @@ private fun SpeedBtn(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.14f))
+            .background(if (isFocused) accent else themePreset.cardBorderColor)
             .border(1.dp, if (isFocused) Color.White else Color.White.copy(alpha = 0.20f), shape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -305,7 +308,7 @@ private fun SpeedBtn(
     ) {
         Text(
             text = label,
-            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
         )

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
+import com.auratv.launcher.ui.theme.LocalHaloTheme
 import com.auratv.launcher.connect.AuthorizedDevice
 import com.auratv.launcher.connect.QrCodeGenerator
 import com.auratv.launcher.data.ThemePreset
@@ -88,7 +89,7 @@ fun HaloConnectScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Halo Connect & Halo Remote", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Halo Connect & Halo Remote", color = themePreset.textColor, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         text = if (connectState.enabled && connectState.serverRunning) {
                             "Local server active • Connected devices: ${connectState.devices.count { it.connected }}"
@@ -126,8 +127,8 @@ fun HaloConnectScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                        .background(themePreset.cardFillColor)
+                        .border(1.dp, themePreset.cardBorderColor, RoundedCornerShape(20.dp))
                         .padding(20.dp),
                     horizontalArrangement = Arrangement.spacedBy(24.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -150,7 +151,7 @@ fun HaloConnectScreen(
 
                     // 4-Step Beginner Instructions
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Connect Your Phone", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Connect Your Phone", color = themePreset.textColor, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                         StepText("Step 1: Connect your phone and television to the same network.")
                         StepText("Step 2: Scan the QR code using your phone camera.")
                         StepText("Step 3: Approve the connection on your television.")
@@ -175,7 +176,7 @@ fun HaloConnectScreen(
             ) {
                 Text(
                     text = "Connected & Remembered Devices (${connectState.devices.size})",
-                    color = Color.White,
+                    color = themePreset.textColor,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -199,7 +200,7 @@ fun HaloConnectScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
+                        .background(themePreset.cardFillColor)
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -208,11 +209,11 @@ fun HaloConnectScreen(
                         Icon(
                             imageVector = Icons.Rounded.Devices,
                             contentDescription = null,
-                            tint = if (dev.connected) Color(0xFF34D399) else Color.White.copy(alpha = 0.70f),
+                            tint = if (dev.connected) Color(0xFF34D399) else themePreset.textMutedColor,
                             modifier = Modifier.size(22.dp),
                         )
                         Column {
-                            Text(dev.friendlyName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(dev.friendlyName, color = themePreset.textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                             Text(
                                 text = "${if (dev.connected) "Connected now" else "Remembered"} • Last seen: ${dev.lastSeenLabel}",
                                 color = Color.White.copy(alpha = 0.60f),
@@ -244,7 +245,7 @@ fun HaloConnectScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Help & Troubleshooting", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Help & Troubleshooting", color = themePreset.textColor, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     ConnectBtn(
                         label = if (showAdvanced) "Hide Advanced Diagnostics" else "Advanced Diagnostics",
                         accent = themePreset.accentColor,
@@ -253,12 +254,12 @@ fun HaloConnectScreen(
                 }
                 Text(
                     text = "• Make sure both TV and phone are on the same home Wi-Fi or Ethernet network (avoid Guest Wi-Fi).",
-                    color = Color.White.copy(alpha = 0.70f),
+                    color = themePreset.textMutedColor,
                     fontSize = 12.sp,
                 )
                 Text(
                     text = "• If your TV's IP address changed, tap 'New QR' and scan again.",
-                    color = Color.White.copy(alpha = 0.70f),
+                    color = themePreset.textMutedColor,
                     fontSize = 12.sp,
                 )
                 if (showAdvanced) {
@@ -289,6 +290,7 @@ private fun ConnectBtn(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = Modifier
@@ -297,12 +299,12 @@ private fun ConnectBtn(
                 when {
                     isFocused -> accent
                     highlighted -> accent.copy(alpha = 0.25f)
-                    else -> Color.White.copy(alpha = 0.12f)
+                    else -> themePreset.cardFillColor
                 }
             )
             .border(
                 width = if (isFocused) 1.5.dp else 1.dp,
-                color = if (isFocused) Color.White else Color.White.copy(alpha = 0.18f),
+                color = if (isFocused) Color.White else themePreset.cardBorderColor,
                 shape = shape,
             )
             .onFocusChanged { isFocused = it.isFocused }
@@ -322,7 +324,7 @@ private fun ConnectBtn(
     ) {
         Text(
             text = label,
-            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )

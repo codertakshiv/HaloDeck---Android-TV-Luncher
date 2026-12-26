@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -253,10 +254,17 @@ class MainActivity : ComponentActivity() {
                     } else {
                         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                             val screenScale = minOf(maxWidth / 960.dp, maxHeight / 540.dp).coerceAtLeast(0.5f)
+                            val isHeaderScrolled by remember {
+                                derivedStateOf {
+                                    activeTab == LauncherTab.HOME &&
+                                        (homeListState.firstVisibleItemIndex > 0 || homeListState.firstVisibleItemScrollOffset > 8)
+                                }
+                            }
                             Column(modifier = Modifier.fillMaxSize()) {
                                 DashboardHeader(
                                     activeTab = activeTab,
                                     showClock = prefs.showClock,
+                                    isScrolled = isHeaderScrolled,
                                     systemStatus = clockStatus,
                                     themePreset = theme,
                                     scale = screenScale,

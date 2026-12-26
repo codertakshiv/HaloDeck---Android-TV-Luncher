@@ -4,6 +4,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.widget.VideoView
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
@@ -155,31 +155,36 @@ fun AmbientWallpaper(
             }
 
             else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .then(blurModifier)
-                        .drawWithCache {
-                            val scaleX = size.width / 960f
-                            val scaleY = size.height / 540f
-                            val r1 = (300f * 0.5f) * scaleX
-                            val c1 = Offset(570f * scaleX + r1, 60f * scaleY + r1)
-                            val r2 = (330f * 0.5f) * scaleX
-                            val c2 = Offset(-60f * scaleX + r2, 270f * scaleY + r2)
-                            onDrawBehind {
-                                drawRect(color = themePreset.backgroundColor)
-                                drawCircle(color = themePreset.circle1Color, radius = r1, center = c1)
-                                drawCircle(color = themePreset.circle2Color, radius = r2, center = c2)
-                            }
-                        }
+                // Pre-rendered softened ~60% opacity wide-blurred circles so no hard edge cuts behind text
+                val blurredBg = rememberPreBlurredBackdrop(
+                    theme = themePreset,
+                    preferences = preferences.copy(wallpaperMode = WallpaperMode.PRESET),
                 )
+                if (blurredBg != null) {
+                    Image(
+                        bitmap = blurredBg,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(themePreset.backgroundColor),
+                    )
+                }
             }
         }
 
-        val adaptiveDim = if (activeAsset.info.isBright && previewWallpaperId == null) {
-            preferences.dimAmount.coerceAtLeast(0.15f)
+        val isImageWallpaper = previewWallpaperId != null ||
+            preferences.wallpaperMode == WallpaperMode.BUILT_IN ||
+            preferences.wallpaperMode == WallpaperMode.IMAGE ||
+            preferences.wallpaperMode == WallpaperMode.VIDEO
+        val adaptiveDim = if (isImageWallpaper) {
+            preferences.dimAmount.coerceAtLeast(0.62f)
         } else {
-            preferences.dimAmount
+            0f
         }
         val hasDim = adaptiveDim > 0.02f
         val hasNight = preferences.nightModeEnabled
@@ -188,10 +193,10 @@ fun AmbientWallpaper(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawWithCache {
-                        val dimColor = if (hasDim) Color.Black.copy(alpha = adaptiveDim.coerceIn(0f, 0.85f)) else null
+                        val scrimColor = if (hasDim) themePreset.backgroundColor.copy(alpha = adaptiveDim.coerceIn(0f, 0.85f)) else null
                         val nightColor = if (hasNight) Color(0x552B1404) else null
                         onDrawBehind {
-                            if (dimColor != null) drawRect(dimColor)
+                            if (scrimColor != null) drawRect(scrimColor)
                             if (nightColor != null) drawRect(nightColor)
                         }
                     }

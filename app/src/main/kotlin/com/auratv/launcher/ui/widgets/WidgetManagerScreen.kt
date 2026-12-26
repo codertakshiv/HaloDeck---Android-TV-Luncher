@@ -67,6 +67,7 @@ fun WidgetManagerScreen(
     modifier: Modifier = Modifier,
 ) {
     val theme = uiState.activeTheme
+    val themePreset = theme
     val prefs = uiState.preferences
     var cityQuery by remember { mutableStateOf("") }
 
@@ -84,13 +85,13 @@ fun WidgetManagerScreen(
                 Column {
                     Text(
                         text = "Widget Manager",
-                        color = Color.White,
+                        color = themePreset.textColor,
                         fontSize = 24.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = "Enable, resize, and reorder dashboard widgets. Disable all to expand the app grid.",
-                        color = Color.White.copy(alpha = 0.65f),
+                        color = themePreset.textMutedColor,
                         fontSize = 13.sp,
                     )
                 }
@@ -110,7 +111,7 @@ fun WidgetManagerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(themePreset.cardFillColor)
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -131,7 +132,7 @@ fun WidgetManagerScreen(
                         )
                         Text(
                             text = "Weather Location: ${prefs.weatherLocationName}",
-                            color = Color.White,
+                            color = themePreset.textColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,
                         )
@@ -168,7 +169,7 @@ fun WidgetManagerScreen(
                             value = cityQuery,
                             onValueChange = { cityQuery = it },
                             singleLine = true,
-                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            textStyle = TextStyle(color = themePreset.textColor, fontSize = 14.sp),
                             cursorBrush = SolidColor(theme.accentColor),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -204,7 +205,7 @@ fun WidgetManagerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.08f))
+                    .background(themePreset.cardFillColor)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,7 +223,7 @@ fun WidgetManagerScreen(
                     Column {
                         Text(
                             text = config.type.displayName,
-                            color = Color.White,
+                            color = themePreset.textColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                         )

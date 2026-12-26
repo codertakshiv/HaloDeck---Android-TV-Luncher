@@ -66,6 +66,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.auratv.launcher.ui.theme.LocalHaloTheme
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
@@ -100,6 +101,7 @@ fun HaloControlCenterOverlay(
 ) {
     val prefs = uiState.preferences
     val theme = uiState.activeTheme
+    val themePreset = theme
     var editMode by remember { mutableStateOf(false) }
     val closeFocus = remember { FocusRequester() }
 
@@ -127,7 +129,7 @@ fun HaloControlCenterOverlay(
                 .width(430.dp)
                 .fillMaxHeight()
                 .clip(drawerShape)
-                .background(Color(0xEB08111D))
+                .background(themePreset.surfaceRaisedColor)
                 .border(1.dp, Color.White.copy(alpha = 0.20f), drawerShape)
                 .padding(20.dp),
         ) {
@@ -140,7 +142,7 @@ fun HaloControlCenterOverlay(
                 Column {
                     Text(
                         text = "Halo Control Center",
-                        color = Color.White,
+                        color = themePreset.textColor,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -176,7 +178,7 @@ fun HaloControlCenterOverlay(
             if (editMode) {
                 Text(
                     text = "Customize & Reorder Controls",
-                    color = Color.White.copy(alpha = 0.80f),
+                    color = themePreset.textColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -190,7 +192,7 @@ fun HaloControlCenterOverlay(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White.copy(alpha = 0.08f))
+                                .background(themePreset.cardFillColor)
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -401,17 +403,18 @@ private fun VolumeControlCard(
     onDecrease: () -> Unit,
     onIncrease: () -> Unit,
 ) {
+    val themePreset = LocalHaloTheme.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(themePreset.cardFillColor)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text("Media Volume", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Media Volume", color = themePreset.textColor, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Text("Direct Control • $volumePercent%", color = accent, fontSize = 12.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -431,6 +434,7 @@ private fun ControlTileRow(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = Modifier
@@ -438,14 +442,14 @@ private fun ControlTileRow(
             .clip(shape)
             .background(
                 when {
-                    isFocused -> Color.White.copy(alpha = 0.18f)
+                    isFocused -> themePreset.cardBorderColor
                     active -> accent.copy(alpha = 0.22f)
-                    else -> Color.White.copy(alpha = 0.08f)
+                    else -> themePreset.cardFillColor
                 }
             )
             .border(
                 width = if (isFocused) 1.5.dp else 1.dp,
-                color = if (isFocused) Color.White else if (active) accent.copy(alpha = 0.6f) else Color.White.copy(alpha = 0.12f),
+                color = if (isFocused) Color.White else if (active) accent.copy(alpha = 0.6f) else themePreset.cardFillColor,
                 shape = shape,
             )
             .onFocusChanged { isFocused = it.isFocused }
@@ -468,11 +472,11 @@ private fun ControlTileRow(
         Icon(
             imageVector = icon,
             contentDescription = title,
-            tint = if (active) accent else Color.White,
+            tint = if (active) accent else themePreset.textColor,
             modifier = Modifier.size(22.dp),
         )
         Column(modifier = Modifier.weight(1f)) {
-            Text(text = title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = title, color = themePreset.textColor, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(text = subtitle, color = Color.White.copy(alpha = 0.60f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -488,11 +492,12 @@ private fun CCIconBtn(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     Box(
         modifier = modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(if (isFocused || active) accent else Color.White.copy(alpha = 0.12f))
+            .background(if (isFocused || active) accent else themePreset.cardFillColor)
             .border(1.dp, if (isFocused) Color.White else Color.Transparent, CircleShape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -512,7 +517,7 @@ private fun CCIconBtn(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isFocused || active) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            tint = if (isFocused || active) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             modifier = Modifier.size(18.dp),
         )
     }
@@ -525,11 +530,12 @@ private fun CCActionChip(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     val shape = RoundedCornerShape(50)
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.14f))
+            .background(if (isFocused) accent else themePreset.cardBorderColor)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .onKeyEvent { event ->
@@ -547,7 +553,7 @@ private fun CCActionChip(
     ) {
         Text(
             text = label,
-            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
         )

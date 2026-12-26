@@ -24,6 +24,7 @@ interface HaloRemoteCommandListener {
     fun onRemoteCommand(type: String, payload: JSONObject)
     fun onWallpaperUploaded(localFilePath: String, applyNow: Boolean)
     fun onPairingRequested(request: PairingRequest)
+    fun onPairingTokenConsumed()
     fun currentTvName(): String
     fun currentStateJson(includeApps: Boolean): JSONObject
     fun currentAppsVersion(): Int
@@ -38,6 +39,7 @@ class HaloConnectServer(
 ) : NanoWSD(port) {
 
     private val activeSockets = CopyOnWriteArraySet<HaloRemoteWebSocket>()
+    private val iconPngCache = android.util.LruCache<String, ByteArray>(96)
 
     @Volatile
     private var lastBroadcastAppsVersion: Int = -1
@@ -112,15 +114,17 @@ class HaloConnectServer(
         val json = runCatching { JSONObject(body) }.getOrNull() ?: return jsonError(Response.Status.BAD_REQUEST, "Invalid JSON")
         val token = json.optString("token")
         val deviceName = json.optString("deviceName", "Smartphone")
+        val clientId = json.optString("clientId", "")
         val clientIp = session.remoteIpAddress ?: "unknown"
 
         if (authManager.isRateLimited(clientIp)) {
             return jsonError(Response.Status.TOO_MANY_REQUESTS, "Too many attempts. Wait 1 minute.")
         }
 
-        val req = authManager.submitPairingRequest(token, deviceName, clientIp)
+        val req = authManager.submitPairingRequest(token, deviceName, clientIp, clientId)
             ?: return jsonError(Response.Status.UNAUTHORIZED, "Invalid or expired pairing token")
 
+        listener.onPairingTokenConsumed()
         listener.onPairingRequested(req)
         return jsonOk(JSONObject().apply { put("requestId", req.requestId) })
     }
@@ -144,7 +148,16 @@ class HaloConnectServer(
     }
 
     private fun handleAppIcon(session: IHTTPSession): Response {
+        val token = extractBearerToken(session)
+        authManager.validateSessionToken(token) ?: return jsonError(Response.Status.UNAUTHORIZED, "Unauthorized")
+
         val pkg = session.parms["pkg"] ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
+        val cached = iconPngCache.get(pkg)
+        if (cached != null) {
+            return newFixedLengthResponse(Response.Status.OK, "image/png", cached.inputStream(), cached.size.toLong()).apply {
+                addHeader("Cache-Control", "private, max-age=3600")
+            }
+        }
         val app = listener.getAppByPackage(pkg) ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found")
         val drawable = app.icon ?: app.banner ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "No icon")
         val bmp = runCatching { drawable.toBitmap(96, 96) }.getOrNull()
@@ -152,7 +165,10 @@ class HaloConnectServer(
         val out = ByteArrayOutputStream()
         bmp.compress(Bitmap.CompressFormat.PNG, 90, out)
         val bytes = out.toByteArray()
-        return newFixedLengthResponse(Response.Status.OK, "image/png", bytes.inputStream(), bytes.size.toLong())
+        iconPngCache.put(pkg, bytes)
+        return newFixedLengthResponse(Response.Status.OK, "image/png", bytes.inputStream(), bytes.size.toLong()).apply {
+            addHeader("Cache-Control", "private, max-age=3600")
+        }
     }
 
     private fun handleUploadWallpaper(session: IHTTPSession): Response {

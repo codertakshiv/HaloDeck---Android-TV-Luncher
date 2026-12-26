@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.auratv.launcher.ui.theme.LocalHaloTheme
 import com.auratv.launcher.data.DeviceHealthSnapshot
 import com.auratv.launcher.data.SpeedTestRecord
 import com.auratv.launcher.data.ThemePreset
@@ -82,8 +83,8 @@ fun DeviceHealthOverlay(
             modifier = Modifier
                 .width(840.dp)
                 .clip(shape)
-                .background(Color(0xEB08111D))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), shape)
+                .background(themePreset.surfaceRaisedColor)
+                .border(1.dp, themePreset.cardBorderColor, shape)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
@@ -93,7 +94,7 @@ fun DeviceHealthOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
-                    Text("Halo Device Health", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Halo Device Health", color = themePreset.textColor, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         text = "${health.manufacturer} ${health.model} • ${health.androidVersion}",
                         color = themePreset.accentColor,
@@ -183,17 +184,18 @@ private fun CircularMetricGauge(
     accent: Color,
     modifier: Modifier = Modifier,
 ) {
+    val themePreset = LocalHaloTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(themePreset.cardFillColor)
             .padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(modifier = Modifier.size(84.dp), contentAlignment = Alignment.Center) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 drawArc(
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = themePreset.cardBorderColor,
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -207,11 +209,11 @@ private fun CircularMetricGauge(
                     style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round),
                 )
             }
-            Text("${(percent * 100).roundToInt()}%", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text("${(percent * 100).roundToInt()}%", color = themePreset.textColor, fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(detail, color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
+        Text(title, color = themePreset.textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(detail, color = themePreset.textMutedColor, fontSize = 11.sp)
     }
 }
 
@@ -224,16 +226,17 @@ private fun LiveSparklineCard(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    val themePreset = LocalHaloTheme.current
     Column(
         modifier = modifier
             .height(144.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(themePreset.cardFillColor)
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Column {
-            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = themePreset.textColor, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(currentLabel, color = color, fontSize = 11.sp, fontWeight = FontWeight.Medium)
         }
         Canvas(modifier = Modifier.fillMaxWidth().height(64.dp)) {
@@ -260,14 +263,15 @@ private fun LiveSparklineCard(
 
 @Composable
 private fun InfoBox(label: String, value: String, modifier: Modifier = Modifier) {
+    val themePreset = LocalHaloTheme.current
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(themePreset.cardFillColor)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Text(label, color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
-        Text(value, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(value, color = themePreset.textColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -279,11 +283,12 @@ private fun HealthBtn(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     val shape = RoundedCornerShape(12.dp)
     Box(
         modifier = modifier
             .clip(shape)
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.14f))
+            .background(if (isFocused) accent else themePreset.cardBorderColor)
             .border(1.dp, if (isFocused) Color.White else Color.White.copy(alpha = 0.20f), shape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -302,7 +307,7 @@ private fun HealthBtn(
     ) {
         Text(
             text = label,
-            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
         )

@@ -63,6 +63,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import com.auratv.launcher.ui.theme.LocalHaloTheme
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -132,8 +133,8 @@ fun HaloSpotlightOverlay(
                 .width(760.dp)
                 .height(540.dp)
                 .clip(panelShape)
-                .background(Color(0xEB08111D))
-                .border(1.dp, Color.White.copy(alpha = 0.22f), panelShape)
+                .background(themePreset.surfaceRaisedColor)
+                .border(1.dp, themePreset.cardBorderColor, panelShape)
                 .padding(22.dp),
         ) {
             // Search Bar Row
@@ -141,7 +142,7 @@ fun HaloSpotlightOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
+                    .background(themePreset.cardFillColor)
                     .border(1.dp, themePreset.accentColor.copy(alpha = 0.50f), RoundedCornerShape(16.dp))
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -165,7 +166,7 @@ fun HaloSpotlightOverlay(
                         value = query,
                         onValueChange = onQueryChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = Color.White, fontSize = 16.sp),
+                        textStyle = TextStyle(color = themePreset.textColor, fontSize = 16.sp),
                         cursorBrush = SolidColor(themePreset.accentColor),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -222,7 +223,7 @@ fun HaloSpotlightOverlay(
                         ) {
                             Text(
                                 text = "Recent Searches",
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = themePreset.textColor,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -267,7 +268,7 @@ fun HaloSpotlightOverlay(
                         item {
                             Text(
                                 text = "Suggested Applications",
-                                color = Color.White.copy(alpha = 0.85f),
+                                color = themePreset.textColor,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -331,6 +332,7 @@ private fun SpotlightResultRow(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     var iconBmp by remember(item.id) {
         mutableStateOf<ImageBitmap?>(item.appInfo?.let { AppIconCache.getCached("i_${it.packageName}") })
     }
@@ -346,7 +348,7 @@ private fun SpotlightResultRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (isFocused) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f))
+            .background(if (isFocused) themePreset.cardBorderColor else Color.White.copy(alpha = 0.06f))
             .then(if (isFocused) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -381,7 +383,7 @@ private fun SpotlightResultRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
-                color = Color.White,
+                color = themePreset.textColor,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -405,6 +407,7 @@ private fun SuggestedAppTile(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     var iconBmp by remember(app.packageName) {
         mutableStateOf<ImageBitmap?>(AppIconCache.getCached("i_${app.packageName}"))
     }
@@ -419,7 +422,7 @@ private fun SuggestedAppTile(
         modifier = Modifier
             .width(104.dp)
             .clip(shape)
-            .background(if (isFocused) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.08f))
+            .background(if (isFocused) themePreset.cardBorderColor else themePreset.cardFillColor)
             .then(if (isFocused) Modifier.border(1.5.dp, Color.White, shape) else Modifier)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
@@ -445,7 +448,7 @@ private fun SuggestedAppTile(
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = app.label,
-            color = Color.White,
+            color = themePreset.textColor,
             fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -461,12 +464,13 @@ private fun SpotlightChip(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     val shape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
             .clip(shape)
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.10f))
-            .border(1.dp, if (isFocused) Color.White else Color.White.copy(alpha = 0.16f), shape)
+            .background(if (isFocused) accent else themePreset.cardFillColor)
+            .border(1.dp, if (isFocused) Color.White else themePreset.cardBorderColor, shape)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .onKeyEvent { event ->
@@ -488,13 +492,13 @@ private fun SpotlightChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+                tint = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
                 modifier = Modifier.size(14.dp),
             )
         }
         Text(
             text = label,
-            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            color = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
         )
@@ -509,11 +513,12 @@ private fun SpotlightIconBtn(
     onClick: () -> Unit,
 ) {
     var isFocused by remember { mutableStateOf(false) }
+    val themePreset = LocalHaloTheme.current
     Box(
         modifier = Modifier
             .size(34.dp)
             .clip(CircleShape)
-            .background(if (isFocused) accent else Color.White.copy(alpha = 0.12f))
+            .background(if (isFocused) accent else themePreset.cardFillColor)
             .onFocusChanged { isFocused = it.isFocused }
             .focusable()
             .onKeyEvent { event ->
@@ -532,7 +537,7 @@ private fun SpotlightIconBtn(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else Color.White,
+            tint = if (isFocused) com.auratv.launcher.ui.theme.LocalHaloTheme.current.onAccentColor else themePreset.textColor,
             modifier = Modifier.size(18.dp),
         )
     }

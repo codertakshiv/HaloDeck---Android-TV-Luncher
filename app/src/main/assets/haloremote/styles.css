@@ -14,30 +14,36 @@
 
 :root {
   --bg: #E8EEFC;
-  --circle1: #FFB3C7;
-  --circle2: #9ECBFF;
+  --circle1: rgba(255, 179, 199, 0.60);
+  --circle2: rgba(158, 203, 255, 0.60);
   --text: #152038;
-  --muted: rgba(21, 32, 56, 0.72);
+  --muted: rgba(21, 32, 56, 0.78);
   --accent: #152038;
   --on-accent: #FFFFFF;
-  --card: rgba(255, 255, 255, 0.451);
-  --border: rgba(255, 255, 255, 0.949);
-  --radius: 26px;
+  --selected-fill: rgba(21, 32, 56, 0.14);
+  --card: rgba(255, 255, 255, 0.85);
+  --surface-raised: rgba(255, 255, 255, 0.97);
+  --border: rgba(21, 32, 56, 0.12);
+  --radius: 16px;
+  --panel-radius: 24px;
   --font: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --danger: #DC2626;
 }
 
 body.smoked-glass {
   --bg: #0B0B0F;
-  --circle1: #5B21B6;
-  --circle2: #0E7490;
+  --circle1: rgba(91, 33, 182, 0.60);
+  --circle2: rgba(14, 116, 144, 0.60);
   --text: #FFFFFF;
-  --muted: rgba(255, 255, 255, 0.72);
+  --muted: rgba(255, 255, 255, 0.78);
   --accent: #FFFFFF;
   --on-accent: #0B0B0F;
-  --card: rgba(20, 20, 28, 0.451);
-  --border: rgba(255, 255, 255, 0.220);
-  --radius: 18px;
+  --selected-fill: rgba(255, 255, 255, 0.20);
+  --card: rgba(22, 22, 30, 0.80);
+  --surface-raised: rgba(28, 28, 38, 0.95);
+  --border: rgba(255, 255, 255, 0.20);
+  --radius: 16px;
+  --panel-radius: 24px;
   --font: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
   --danger: #F87171;
 }
@@ -67,7 +73,7 @@ body {
 .bg-circle {
   position: absolute;
   border-radius: 50%;
-  filter: blur(48px);
+  filter: blur(64px);
   transform: translateZ(0);
 }
 .bg-circle.one {
@@ -85,16 +91,22 @@ body {
   background: var(--circle2);
 }
 
+body.remote-active {
+  height: 100dvh;
+  overflow: hidden;
+}
+
 .app-shell {
   position: relative;
   z-index: 1;
   max-width: 540px;
   width: 100%;
   margin: 0 auto;
-  padding: 12px 14px 86px;
+  padding: 12px 14px calc(86px + env(safe-area-inset-bottom));
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .topbar {
@@ -244,21 +256,88 @@ body {
 .btn.danger { color: var(--danger); }
 
 .chip-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.apps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.app-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 104px;
+  padding: 12px 8px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.app-tile:active { transform: scale(0.96); }
+.app-tile img { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; }
+.app-tile .app-name { font-weight: 600; font-size: 13px; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.app-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.56);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+}
+.app-sheet {
+  width: 100%;
+  max-width: 440px;
+  background: var(--surface-raised);
+  border: 1.5px solid var(--border);
+  border-radius: var(--panel-radius);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.app-sheet .btn { min-height: 48px; }
+
 .chip {
-  padding: 7px 13px;
+  min-height: 48px;
+  padding: 10px 14px;
   border-radius: 999px;
   border: 1.5px solid var(--border);
   background: var(--card);
   color: var(--text);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
 }
 .chip.active {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: var(--accent);
+  background: var(--selected-fill);
+  color: var(--text);
+  border: 2px solid var(--text);
+}
+
+.nav-item {
+  min-height: 48px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 10px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.nav-item.active {
+  color: var(--text);
+  background: var(--selected-fill);
+  border: 2px solid var(--text);
 }
 
 input[type="text"] {

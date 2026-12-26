@@ -133,12 +133,13 @@ object BackdropBlurCache {
         val canvas = Canvas(bmp)
         canvas.drawColor(theme.backgroundColor.toArgb())
 
+        // Softened circles (~60% opacity) with wide blur so they never cut a hard edge behind text
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.color = theme.circle1Color.toArgb()
+        paint.color = theme.circle1Color.copy(alpha = 0.60f).toArgb()
         val r1 = (300f * SCALE) * 0.5f
         canvas.drawCircle(570f * SCALE + r1, 60f * SCALE + r1, r1, paint)
 
-        paint.color = theme.circle2Color.toArgb()
+        paint.color = theme.circle2Color.copy(alpha = 0.60f).toArgb()
         val r2 = (330f * SCALE) * 0.5f
         canvas.drawCircle(-60f * SCALE + r2, 270f * SCALE + r2, r2, paint)
         return bmp

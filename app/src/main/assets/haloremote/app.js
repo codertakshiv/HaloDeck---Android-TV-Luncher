@@ -3,27 +3,33 @@
   const pairTokenFromUrl = qs.get('pair');
 
   let sessionToken = localStorage.getItem('halo_session_token') || '';
+  let clientId = localStorage.getItem('halo_client_id') || '';
+  if (!clientId) {
+    clientId = (crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : ('cid_' + Math.random().toString(36).slice(2) + Date.now().toString(36));
+    localStorage.setItem('halo_client_id', clientId);
+  }
   let currentTvName = localStorage.getItem('halo_tv_name') || 'HaloDeck TV';
   let hapticsEnabled = localStorage.getItem('halo_haptics') !== 'false';
   let remoteAppearance = localStorage.getItem('halo_appearance') || 'follow';
   let ws = null;
   let reconnectDelay = 1000;
   let reconnectTimer = null;
+  let pingTimer = null;
+  let pongTimeoutTimer = null;
+  let pairingInFlight = false;
   let latestState = { apps: [] };
   let currentFilter = 'ALL';
-  let deferredInstallPrompt = null;
 
   const activeHoldCleanups = new Set();
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  function defaultPhoneName() {
+    const ua = navigator.userAgent || '';
+    if (/iphone|ipad|ipod/i.test(ua)) return 'iPhone';
+    if (/android/i.test(ua)) return 'Android phone';
+    return 'Smartphone';
   }
-
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredInstallPrompt = e;
-    document.getElementById('installBanner').classList.remove('hidden');
-  });
 
   function vibrate() {
     if (hapticsEnabled && navigator.vibrate) navigator.vibrate(12);
@@ -46,67 +52,108 @@
   }
 
   async function requestPairing() {
+    if (pairingInFlight) return;
     const token = document.getElementById('pairTokenInput').value.trim();
-    const deviceName = document.getElementById('deviceNameInput').value.trim() || navigator.platform || 'Smartphone';
-    if (!token) return;
-    document.getElementById('pairMessage').textContent = 'Sending request... Check your TV screen and select Allow.';
-
-    const res = await fetch('/api/pair/request', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, deviceName }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      document.getElementById('pairMessage').textContent = data.error || 'Pairing failed.';
+    const deviceName = document.getElementById('deviceNameInput').value.trim() || defaultPhoneName();
+    if (!token) {
+      document.getElementById('pairMessage').textContent = 'Please enter or scan a pairing token.';
       return;
     }
 
-    const reqId = data.requestId;
-    const poll = setInterval(async () => {
-      try {
-        const r = await fetch('/api/pair/status?requestId=' + encodeURIComponent(reqId));
-        const st = await r.json();
-        if (st.state === 'APPROVED' && st.sessionToken) {
+    const submitBtn = document.getElementById('pairSubmitBtn');
+    const msgEl = document.getElementById('pairMessage');
+    pairingInFlight = true;
+    submitBtn.disabled = true;
+    msgEl.textContent = 'Sending request... Check your TV screen and select Allow.';
+
+    try {
+      const res = await fetch('/api/pair/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, deviceName, clientId }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msgEl.textContent = data.error || 'Pairing failed. Scan a fresh QR code on the TV.';
+        pairingInFlight = false;
+        submitBtn.disabled = false;
+        return;
+      }
+
+      const reqId = data.requestId;
+      const startedAt = Date.now();
+      const poll = setInterval(async () => {
+        if (Date.now() - startedAt > 60000) {
           clearInterval(poll);
-          sessionToken = st.sessionToken;
-          currentTvName = st.tvName || 'HaloDeck TV';
-          localStorage.setItem('halo_session_token', sessionToken);
-          localStorage.setItem('halo_tv_name', currentTvName);
-          saveTvEntry(window.location.origin, currentTvName, sessionToken);
-          document.getElementById('pairView').classList.add('hidden');
-          showInstallGuide();
-          window.history.replaceState({}, '', '/');
-          connectWebSocket();
-        } else if (st.state === 'DENIED' || st.state === 'EXPIRED') {
-          clearInterval(poll);
-          document.getElementById('pairMessage').textContent = 'Pairing was denied or expired on the TV.';
+          pairingInFlight = false;
+          submitBtn.disabled = false;
+          msgEl.textContent = 'Pairing request timed out after 60 s. Please try again.';
+          return;
         }
-      } catch (_) {}
-    }, 1000);
+        try {
+          const r = await fetch('/api/pair/status?requestId=' + encodeURIComponent(reqId));
+          const st = await r.json().catch(() => ({}));
+          if (st.state === 'APPROVED' && st.sessionToken) {
+            clearInterval(poll);
+            pairingInFlight = false;
+            submitBtn.disabled = false;
+            sessionToken = st.sessionToken;
+            currentTvName = st.tvName || 'HaloDeck TV';
+            localStorage.setItem('halo_session_token', sessionToken);
+            localStorage.setItem('halo_tv_name', currentTvName);
+            saveTvEntry(window.location.origin, currentTvName);
+            document.getElementById('pairView').classList.add('hidden');
+            showInstallGuide();
+            window.history.replaceState({}, '', '/');
+            connectWebSocket();
+          } else if (st.state === 'DENIED' || st.state === 'EXPIRED') {
+            clearInterval(poll);
+            pairingInFlight = false;
+            submitBtn.disabled = false;
+            msgEl.textContent = 'Pairing was denied or expired on the TV.';
+          }
+        } catch (_) {}
+      }, 1000);
+    } catch (_) {
+      pairingInFlight = false;
+      submitBtn.disabled = false;
+      msgEl.textContent = 'Network error reaching TV. Check Wi-Fi and try again.';
+    }
   }
 
   function showInstallGuide() {
     const banner = document.getElementById('installBanner');
     banner.classList.remove('hidden');
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
-    if (isIos) {
-      document.getElementById('installHint').textContent = 'On iPhone/iPad: tap Safari Share button → Add to Home Screen.';
-    } else if (!deferredInstallPrompt) {
-      document.getElementById('installHint').textContent = 'Use browser menu → Add to Home Screen / Bookmark for quick access.';
-    }
+    document.getElementById('installHint').textContent = isIos
+      ? 'On iPhone/iPad: tap Safari Share → Add to Home Screen.'
+      : 'In Chrome: tap ⋮ menu → Add to Home screen.';
   }
 
-  document.getElementById('installBtn').addEventListener('click', async () => {
-    if (deferredInstallPrompt) {
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-      deferredInstallPrompt = null;
-      document.getElementById('installBanner').classList.add('hidden');
-    } else {
-      alert('Open your browser menu (⋮ or Share) and choose "Add to Home Screen" or "Bookmark".');
-    }
+  document.getElementById('installBtn').addEventListener('click', () => {
+    document.getElementById('installBanner').classList.add('hidden');
   });
+
+  function stopHeartbeat() {
+    if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+    if (pongTimeoutTimer) { clearTimeout(pongTimeoutTimer); pongTimeoutTimer = null; }
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    pingTimer = setInterval(() => {
+      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      try {
+        ws.send(JSON.stringify({ cmd: 'PING', ts: Date.now() }));
+        if (pongTimeoutTimer) clearTimeout(pongTimeoutTimer);
+        pongTimeoutTimer = setTimeout(() => {
+          if (ws) {
+            try { ws.close(); } catch (_) {}
+          }
+        }, 5000);
+      } catch (_) {}
+    }, 15000);
+  }
 
   function connectWebSocket() {
     if (reconnectTimer) {
@@ -128,11 +175,18 @@
       reconnectDelay = 1000;
       setStatus('Connected', 'online');
       document.getElementById('tvNameLabel').textContent = currentTvName;
+      document.getElementById('pairView').classList.add('hidden');
+      if (pairTokenFromUrl) window.history.replaceState({}, '', '/');
+      startHeartbeat();
     };
 
     ws.onmessage = (evt) => {
       try {
         const msg = JSON.parse(evt.data);
+        if (msg.type === 'PONG') {
+          if (pongTimeoutTimer) { clearTimeout(pongTimeoutTimer); pongTimeoutTimer = null; }
+          return;
+        }
         if ((msg.type === 'STATE_SYNC' || msg.type === 'STATE_DELTA') && msg.data) {
           const prevApps = latestState.apps || [];
           latestState = { ...latestState, ...msg.data };
@@ -143,6 +197,7 @@
     };
 
     ws.onclose = (evt) => {
+      stopHeartbeat();
       clearAllHolds();
       ws = null;
       if (evt.code === 1008) {
@@ -156,6 +211,15 @@
       reconnectDelay = Math.min(reconnectDelay * 2, 15000);
     };
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && sessionToken) {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        reconnectDelay = 1000;
+        connectWebSocket();
+      }
+    }
+  });
 
   // Never queue commands while disconnected
   function sendCmd(cmd, extra = {}) {
@@ -233,12 +297,15 @@
   });
 
   // Bottom Navigation (Remote, Apps, Keyboard, Settings)
+  document.body.classList.add('remote-active');
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.nav-item').forEach((b) => b.classList.remove('active'));
       document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
       btn.classList.add('active');
-      document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+      const tab = btn.dataset.tab;
+      document.getElementById('tab-' + tab).classList.remove('hidden');
+      document.body.classList.toggle('remote-active', tab === 'remote');
     });
   });
 
@@ -273,6 +340,38 @@
     });
   });
 
+  function openAppActionSheet(app) {
+    const existing = document.getElementById('appActionSheet');
+    if (existing) existing.remove();
+    const sheet = document.createElement('div');
+    sheet.id = 'appActionSheet';
+    sheet.className = 'app-sheet-backdrop';
+    sheet.innerHTML = `
+      <div class="app-sheet">
+        <strong style="font-size:17px">${escapeHtml(app.label)}</strong>
+        <button class="btn primary" id="sheetOpenBtn">Open App</button>
+        <button class="btn" id="sheetPinBtn">${app.pinned ? '★ Remove Favorite' : '☆ Add to Favorites'}</button>
+        <button class="btn" id="sheetHideBtn">${app.hidden ? 'Unhide App' : 'Hide App'}</button>
+        <button class="btn" id="sheetCancelBtn">Cancel</button>
+      </div>
+    `;
+    document.body.appendChild(sheet);
+    sheet.addEventListener('click', (e) => { if (e.target === sheet) sheet.remove(); });
+    document.getElementById('sheetCancelBtn').addEventListener('click', () => sheet.remove());
+    document.getElementById('sheetOpenBtn').addEventListener('click', () => {
+      sendCmd('LAUNCH_APP', { packageName: app.packageName });
+      sheet.remove();
+    });
+    document.getElementById('sheetPinBtn').addEventListener('click', () => {
+      sendCmd('TOGGLE_PIN', { packageName: app.packageName });
+      sheet.remove();
+    });
+    document.getElementById('sheetHideBtn').addEventListener('click', () => {
+      sendCmd('TOGGLE_HIDE', { packageName: app.packageName });
+      sheet.remove();
+    });
+  }
+
   function renderApps(apps) {
     const q = (document.getElementById('appSearchInput').value || '').toLowerCase();
     const list = apps.filter((a) => {
@@ -291,35 +390,45 @@
       return;
     }
 
+    const grid = document.createElement('div');
+    grid.className = 'apps-grid';
+
     list.forEach((app) => {
-      const row = document.createElement('div');
-      row.className = 'app-item';
-      row.innerHTML = `
-        <div class="app-meta">
-          <img src="/api/app-icon?pkg=${encodeURIComponent(app.packageName)}" alt="" />
-          <div>
-            <div class="app-name">${escapeHtml(app.label)}</div>
-            <div class="muted">${app.pinned ? 'Favorite' : (app.isTvApp ? 'TV App' : 'App')}</div>
-          </div>
-        </div>
-        <div style="display:flex;gap:6px">
-          <button class="chip" data-pin="${escapeHtml(app.packageName)}">${app.pinned ? '★' : '☆'}</button>
-          <button class="chip" data-hide="${escapeHtml(app.packageName)}">${app.hidden ? 'Unhide' : 'Hide'}</button>
-          <button class="chip active" data-launch="${escapeHtml(app.packageName)}">Open</button>
-        </div>
+      const tile = document.createElement('div');
+      tile.className = 'app-tile';
+      tile.innerHTML = `
+        <img src="/api/app-icon?pkg=${encodeURIComponent(app.packageName)}&token=${encodeURIComponent(sessionToken)}" alt="" loading="lazy" />
+        <div class="app-name">${app.pinned ? '★ ' : ''}${escapeHtml(app.label)}</div>
       `;
-      box.appendChild(row);
+
+      let pressTimer = null;
+      let longPressed = false;
+      const clearPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+
+      tile.addEventListener('pointerdown', () => {
+        longPressed = false;
+        clearPress();
+        pressTimer = setTimeout(() => {
+          longPressed = true;
+          vibrate();
+          openAppActionSheet(app);
+        }, 480);
+      });
+      tile.addEventListener('pointerup', () => {
+        clearPress();
+        if (!longPressed) sendCmd('LAUNCH_APP', { packageName: app.packageName });
+      });
+      tile.addEventListener('pointercancel', clearPress);
+      tile.addEventListener('pointerleave', clearPress);
+      tile.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        openAppActionSheet(app);
+      });
+
+      grid.appendChild(tile);
     });
 
-    box.querySelectorAll('[data-launch]').forEach((b) =>
-      b.addEventListener('click', () => sendCmd('LAUNCH_APP', { packageName: b.dataset.launch }))
-    );
-    box.querySelectorAll('[data-pin]').forEach((b) =>
-      b.addEventListener('click', () => sendCmd('TOGGLE_PIN', { packageName: b.dataset.pin }))
-    );
-    box.querySelectorAll('[data-hide]').forEach((b) =>
-      b.addEventListener('click', () => sendCmd('TOGGLE_HIDE', { packageName: b.dataset.hide }))
-    );
+    box.appendChild(grid);
   }
 
   function renderCustomize(s) {
@@ -404,9 +513,9 @@
   function loadSavedTvs() {
     try { return JSON.parse(localStorage.getItem('halo_saved_tvs') || '[]'); } catch (_) { return []; }
   }
-  function saveTvEntry(url, name, token) {
+  function saveTvEntry(url, name) {
     const list = loadSavedTvs().filter((t) => t.url !== url);
-    list.unshift({ url, name, token });
+    list.unshift({ url, name });
     localStorage.setItem('halo_saved_tvs', JSON.stringify(list.slice(0, 6)));
   }
 
@@ -435,12 +544,7 @@
     });
     box.querySelectorAll('[data-open-tv]').forEach((b) => {
       b.addEventListener('click', () => {
-        const target = loadSavedTvs().find((x) => x.url === b.dataset.openTv);
-        if (target) {
-          localStorage.setItem('halo_session_token', target.token);
-          localStorage.setItem('halo_tv_name', target.name);
-          window.location.href = target.url;
-        }
+        window.location.href = b.dataset.openTv;
       });
     });
     box.querySelectorAll('[data-del-tv]').forEach((b) => {
@@ -478,9 +582,10 @@
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  if (pairTokenFromUrl) {
-    showPairing(pairTokenFromUrl);
-  } else {
+  // Try saved sessionToken first even when ?pair= is in URL; only pair if rejected
+  if (sessionToken) {
     connectWebSocket();
+  } else {
+    showPairing(pairTokenFromUrl);
   }
 })();
